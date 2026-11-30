@@ -133,11 +133,59 @@
 }
 
 .reader__slider {
+  --track: color-mix(in srgb, var(--reader-fg) 28%, transparent);
   width: 100%;
-  height: 16px;
-  margin: 0 0 6px;
-  accent-color: var(--reader-fg);
+  height: 18px; /* generous hit area; the visible line is 1px */
+  margin: 0 0 4px;
+  background: transparent;
   cursor: pointer;
+  appearance: none;
+}
+
+/* A hairline, filled up to the current position, with a small dot (as on Kindle). */
+.reader__slider::-webkit-slider-runnable-track {
+  height: 1px;
+  background: linear-gradient(
+    to right,
+    var(--reader-fg) var(--progress, 0%),
+    var(--track) var(--progress, 0%)
+  );
+}
+
+.reader__slider::-webkit-slider-thumb {
+  width: 11px;
+  height: 11px;
+  margin-top: -5px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--reader-fg);
+  appearance: none;
+}
+
+.reader__slider::-moz-range-track {
+  height: 1px;
+  background: var(--track);
+}
+
+.reader__slider::-moz-range-progress {
+  height: 1px;
+  background: var(--reader-fg);
+}
+
+.reader__slider::-moz-range-thumb {
+  width: 11px;
+  height: 11px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--reader-fg);
+}
+
+.reader__slider:focus-visible {
+  outline: none;
+}
+
+.reader__slider:focus-visible::-webkit-slider-thumb {
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--reader-fg) 25%, transparent);
 }
 
 .reader__status {
@@ -512,4 +560,46 @@
   justify-content: space-between;
   color: var(--muted);
   font-size: 0.7rem;
+}
+
+/* Full screen: the bars float over the page and slide in when the pointer nears an edge. */
+.reader__header,
+.reader__footer {
+  transition: transform 0.26s ease, opacity 0.26s ease;
+}
+
+.reader--immersive .reader__header,
+.reader--immersive .reader__footer {
+  position: fixed;
+  right: 0;
+  left: 0;
+  z-index: 12;
+  background: color-mix(in srgb, var(--reader-bg) 92%, transparent);
+  backdrop-filter: blur(8px);
+}
+
+.reader--immersive .reader__header {
+  top: 0;
+  box-shadow: 0 1px 0 color-mix(in srgb, var(--reader-fg) 10%, transparent);
+}
+
+.reader--immersive .reader__footer {
+  bottom: 0;
+  width: auto;
+  margin: 0;
+  /* Keep the line and labels aligned with the text, while the band spans the screen. */
+  padding: 10px calc((100% - var(--reader-text-width, 80) * 1%) / 2) 14px;
+  box-shadow: 0 -1px 0 color-mix(in srgb, var(--reader-fg) 10%, transparent);
+}
+
+.reader--immersive .reader__header.is-hidden {
+  opacity: 0;
+  transform: translateY(-100%);
+  pointer-events: none;
+}
+
+.reader--immersive .reader__footer.is-hidden {
+  opacity: 0;
+  transform: translateY(100%);
+  pointer-events: none;
 }

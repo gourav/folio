@@ -35,6 +35,17 @@ test('covers are shown whole at their own proportions, never cropped', async ({ 
   expect(ratio).toBeCloseTo(300 / 400, 1) // the fixture cover is 3:4, not 2:3
 })
 
+test('progress is drawn as a thin line, not a bar', async ({ page }) => {
+  await page.getByTestId('upload-input').setInputFiles(fixture('sample.epub'))
+
+  const height = await page
+    .getByLabel('Reading progress')
+    .first()
+    .evaluate((el) => el.getBoundingClientRect().height)
+
+  expect(height).toBeLessThanOrEqual(3)
+})
+
 test('uploading an epub shows it in the library with title and author', async ({ page }) => {
   await page.getByTestId('upload-input').setInputFiles(fixture('sample.epub'))
 

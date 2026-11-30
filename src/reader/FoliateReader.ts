@@ -14,6 +14,7 @@ import { textLayout } from './layout'
 import { normalizeToText } from './range'
 import { installSanitizer } from './sanitize'
 import { buildReaderCss, THEMES } from './themes'
+import { WheelGate } from './wheel'
 
 export type ReaderSettings = Pick<
   Settings,
@@ -56,6 +57,8 @@ export interface ReaderHandlers {
   /** Called with `null` when the selection is cleared. */
   onSelection: (selection: TextSelection | null) => void
   onHighlightClick: (click: { cfi: string; box: Box }) => void
+  /** Pointer height in viewport coordinates, also reported while it is over the book text. */
+  onPointerY?: (y: number) => void
 }
 
 /** Thin wrapper over foliate-js's <foliate-view> for Folio's needs. */
@@ -66,6 +69,7 @@ export class FoliateReader {
   #settings!: ReaderSettings
   #handlers: ReaderHandlers
   #highlights = new Set<string>()
+  #wheel = new WheelGate()
   #destroyed = false
 
   constructor(host: HTMLElement, handlers: ReaderHandlers) {
@@ -76,6 +80,8 @@ export class FoliateReader {
     this.#handlers = handlers
     this.#resizeObserver = new ResizeObserver(() => this.#applyLayout())
     this.#resizeObserver.observe(host)
+    // Not passive: turning a page must stop the wheel from scrolling anything else.
+    host.addEventListener('wheel', this.#onWheel, { passive: false })
   }
 
   async open(file: Blob, lastCfi: string | undefined, settings: ReaderSettings) {
@@ -197,6 +203,7 @@ export class FoliateReader {
   destroy() {
     this.#destroyed = true
     this.#resizeObserver.disconnect()
+    this.#host.removeEventListener('wheel', this.#onWheel)
     document.removeEventListener('keydown', this.#onKeyDown)
     try {
       this.#view.close()
@@ -209,6 +216,11 @@ export class FoliateReader {
   #watchSection(doc: Document, index: number) {
     // Events inside a section iframe never reach the parent document.
     doc.addEventListener('keydown', this.#onKeyDown)
+    doc.addEventListener('wheel', this.#onWheel, { passive: false })
+    doc.addEventListener('mousemove', (event) => {
+      const top = doc.defaultView?.frameElement?.getBoundingClientRect().top ?? 0
+      this.#handlers.onPointerY?.(event.clientY + top)
+    })
     doc.addEventListener('mousedown', () => this.#handlers.onSelection(null))
     const check = () => this.#reportSelection(doc, index)
     doc.addEventListener('mouseup', check)
@@ -235,6 +247,15 @@ export class FoliateReader {
       box: boxOf(range),
       clear: () => selection.removeAllRanges(),
     })
+  }
+
+  /** Wheel down turns to the next page, wheel up to the previous one. */
+  #onWheel = (event: WheelEvent) => {
+    if (event.ctrlKey) return // pinch-zoom gesture
+    const action = this.#wheel.decide(event.deltaX, event.deltaY, performance.now())
+    if (Math.abs(event.deltaY) >= Math.abs(event.deltaX)) event.preventDefault()
+    if (action === 'next') void this.next()
+    else if (action === 'prev') void this.prev()
   }
 
   #onKeyDown = (event: KeyboardEvent) => {

@@ -8,7 +8,17 @@ import {
   SettingsRepository,
 } from '../db/repositories'
 import type { Book, Highlight, Settings, Typography } from '../db/types'
-import { ChevronLeft, ChevronRight, Copy, Highlighter, List, TextSize, Trash } from '../ui/icons'
+import {
+  ChevronLeft,
+  ChevronRight,
+  Copy,
+  Expand,
+  Highlighter,
+  List,
+  Shrink,
+  TextSize,
+  Trash,
+} from '../ui/icons'
 import type { TocItem } from '../vendor/foliate-js/view.js'
 import { Brand } from '../ui/Brand'
 import { useDocumentTitle } from '../ui/useDocumentTitle'
@@ -16,6 +26,7 @@ import { FoliateReader, type Box, type ReaderLocation, type TextSelection } from
 import { ContentsPanel } from './ContentsPanel'
 import { formatQuote, resolveOverlap } from './highlights'
 import { HighlightsPanel } from './HighlightsPanel'
+import { chromeZone, type ChromeZone } from './immersive'
 import { Popover } from './Popover'
 import { ReaderSettings } from './ReaderSettings'
 import { THEMES } from './themes'
@@ -29,6 +40,8 @@ const settingsRepo = new SettingsRepository()
 const SAVE_DELAY_MS = 500
 const SLIDER_STEPS = 1000
 const NOTICE_MS = 2200
+/** Grace period before a bar slides away, so it does not flicker at the edge of its zone. */
+const HIDE_DELAY_MS = 250
 
 type Panel = 'settings' | 'highlights' | 'contents' | null
 
@@ -52,6 +65,9 @@ export function ReaderPage() {
   const [selection, setSelection] = useState<TextSelection | null>(null)
   const [clicked, setClicked] = useState<{ cfi: string; box: Box } | null>(null)
   const [notice, setNotice] = useState<string>()
+  /** Full-screen reading: the top and bottom bars hide until the pointer asks for them. */
+  const [immersive, setImmersive] = useState(false)
+  const [peek, setPeek] = useState<ChromeZone>(null)
   const bookId = book?.id ?? ''
   useDocumentTitle(book === null ? 'Book not found' : book?.title)
 
@@ -59,6 +75,8 @@ export function ReaderPage() {
   const reader = useRef<FoliateReader>(null)
   const pendingSave = useRef<{ cfi: string; fraction: number }>(null)
   const saveTimer = useRef<ReturnType<typeof setTimeout>>(undefined)
+  const immersiveRef = useRef(false)
+  const peekTimer = useRef<ReturnType<typeof setTimeout>>(undefined)
 
   const highlights = useLiveQuery(
     () => (bookId ? highlightsRepo.listByBook(bookId) : Promise.resolve([])),
@@ -87,6 +105,15 @@ export function ReaderPage() {
     if (pending) void books.saveProgress(bookId, pending.cfi, pending.fraction)
   }, [bookId])
 
+  /** Brings the top or bottom bar back while the pointer is near that edge. */
+  const movePointer = useCallback((y: number) => {
+    if (!immersiveRef.current) return
+    const zone = chromeZone(y, window.innerHeight)
+    clearTimeout(peekTimer.current)
+    if (zone) setPeek(zone)
+    else peekTimer.current = setTimeout(() => setPeek(null), HIDE_DELAY_MS)
+  }, [])
+
   useEffect(() => {
     const target = host.current
     if (!book || !start || !target) return
@@ -103,6 +130,7 @@ export function ReaderPage() {
         if (next) setClicked(null)
       },
       onHighlightClick: setClicked,
+      onPointerY: movePointer,
     })
     reader.current = instance
     if (import.meta.env.DEV) (window as unknown as { __folio?: FoliateReader }).__folio = instance
@@ -124,7 +152,7 @@ export function ReaderPage() {
       reader.current = null
       setReady(false)
     }
-  }, [book, start, flushSave])
+  }, [book, start, flushSave, movePointer])
 
   // Keep the drawn highlights in step with the database.
   useEffect(() => {
@@ -138,14 +166,49 @@ export function ReaderPage() {
   }, [notice])
 
   useEffect(() => {
+    immersiveRef.current = immersive
+  }, [immersive])
+
+  function enterImmersive() {
+    setPanel(null)
+    setImmersive(true)
+    // Best effort: the bars hide even if the browser refuses real full screen.
+    void document.documentElement.requestFullscreen?.().catch(() => {})
+  }
+
+  const exitImmersive = useCallback(() => {
+    clearTimeout(peekTimer.current)
+    setImmersive(false)
+    setPeek(null)
+    if (document.fullscreenElement) void document.exitFullscreen().catch(() => {})
+  }, [])
+
+  useEffect(() => {
+    const onMove = (event: MouseEvent) => movePointer(event.clientY)
+    // The browser leaving real full screen (Esc) also ends full-screen reading.
+    const onFullscreenChange = () => {
+      if (!document.fullscreenElement) exitImmersive()
+    }
+    document.addEventListener('mousemove', onMove)
+    document.addEventListener('fullscreenchange', onFullscreenChange)
+    return () => {
+      document.removeEventListener('mousemove', onMove)
+      document.removeEventListener('fullscreenchange', onFullscreenChange)
+      clearTimeout(peekTimer.current)
+      if (document.fullscreenElement) void document.exitFullscreen().catch(() => {})
+    }
+  }, [movePointer, exitImmersive])
+
+  useEffect(() => {
     function onKey(event: KeyboardEvent) {
       if (event.key !== 'Escape') return
+      if (panel === null && clicked === null && immersive) exitImmersive()
       setPanel(null)
       setClicked(null)
     }
     document.addEventListener('keydown', onKey)
     return () => document.removeEventListener('keydown', onKey)
-  }, [])
+  }, [panel, clicked, immersive, exitImmersive])
 
   function changeSettings(changes: Partial<Omit<Settings, 'id'>>) {
     const next = { ...(settings ?? DEFAULT_SETTINGS), ...changes }
@@ -225,11 +288,15 @@ export function ReaderPage() {
     '--reader-muted': theme.muted,
     '--reader-text-width': (settings ?? DEFAULT_SETTINGS).textWidth,
   } as CSSProperties
+  const sliderValue = Math.round((location?.fraction ?? book?.fraction ?? 0) * SLIDER_STEPS)
   const clickedHighlight = clicked ? highlights?.find((h) => h.cfi === clicked.cfi) : undefined
+  // In full screen the bars slide away; the settings popover keeps the top bar up.
+  const headerHidden = immersive && peek !== 'top' && panel !== 'settings'
+  const footerHidden = immersive && peek !== 'bottom'
 
   return (
-    <div className="reader" style={style}>
-      <header className="reader__header">
+    <div className={`reader${immersive ? ' reader--immersive' : ''}`} style={style}>
+      <header className={`reader__header${headerHidden ? ' is-hidden' : ''}`} inert={headerHidden}>
         <Brand label="Back to library" size="compact" />
         <h1 className="reader__title">{book?.title}</h1>
         <div className="reader__actions">
@@ -269,6 +336,15 @@ export function ReaderPage() {
               onTypographyReset={resetTypography}
             />
           )}
+          <button
+            type="button"
+            className="icon-button"
+            aria-label={immersive ? 'Exit full screen' : 'Full screen'}
+            aria-pressed={immersive}
+            onClick={() => (immersive ? exitImmersive() : enterImmersive())}
+          >
+            {immersive ? <Shrink /> : <Expand />}
+          </button>
         </div>
       </header>
 
@@ -293,14 +369,15 @@ export function ReaderPage() {
         {error && <p className="reader__error">{error}</p>}
       </div>
 
-      <footer className="reader__footer">
+      <footer className={`reader__footer${footerHidden ? ' is-hidden' : ''}`} inert={footerHidden}>
         <input
           type="range"
           className="reader__slider"
           aria-label="Position in book"
           min={0}
           max={SLIDER_STEPS}
-          value={Math.round((location?.fraction ?? book?.fraction ?? 0) * SLIDER_STEPS)}
+          value={sliderValue}
+          style={{ '--progress': `${(sliderValue / SLIDER_STEPS) * 100}%` } as CSSProperties}
           onChange={(e) => void reader.current?.goToFraction(Number(e.target.value) / SLIDER_STEPS)}
         />
         <div className="reader__status">

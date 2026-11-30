@@ -61,14 +61,20 @@ describe('buildReaderCss', () => {
     expect(css).not.toMatch(/\b(pre|li)\b[^{}]*\{[^}]*break-inside/)
   })
 
-  it('sets code in Menlo, Hack, Monaco, MonoLisa, JetBrains Mono, then the generic defaults', () => {
+  it('sets code in Menlo, Hack (Nerd Font), Monaco, MonoLisa, JetBrains Mono, then the generic defaults', () => {
     const css = buildReaderCss({ themeId: 'white', fontId: 'bitter', sizeStep: 3, ...TYPOGRAPHY })
 
     expect(css).toContain(`pre, code, kbd, samp, tt { font-family: ${MONO_FAMILY};`)
-    const order = ['Menlo', 'Hack', 'Monaco', 'MonoLisa', "'JetBrains Mono'", 'ui-monospace', 'monospace']
+    const order = ['Menlo', "'Hack Nerd Font'", 'Hack,', 'Monaco', 'MonoLisa', "'JetBrains Mono'", 'ui-monospace', 'monospace']
     const positions = order.map((name) => MONO_FAMILY.indexOf(name))
     expect(positions.every((p) => p >= 0)).toBe(true)
     expect(positions).toEqual([...positions].sort((a, b) => a - b))
+  })
+
+  it('does not drop paragraph indents based on :first-child (books wrap each paragraph in a div)', () => {
+    const css = buildReaderCss({ themeId: 'white', fontId: 'bitter', sizeStep: 3, ...TYPOGRAPHY })
+
+    expect(css).not.toMatch(/p:first-child[^{]*\{[^}]*text-indent/)
   })
 
   it('clamps an out-of-range size step', () => {

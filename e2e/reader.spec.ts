@@ -287,13 +287,13 @@ test('an address that matches no book says so', async ({ page }) => {
 test('the logo stays in the header while reading, with icon actions on the right', async ({ page }) => {
   const logo = (await page.locator('.reader .brand .logo-mark').boundingBox())!
   const contents = (await page.getByRole('button', { name: 'Contents' }).boundingBox())!
-  const settings = (await page.getByRole('button', { name: 'Reader settings' }).boundingBox())!
+  const rightmost = (await page.getByRole('button', { name: 'Full screen' }).boundingBox())!
   const viewport = page.viewportSize()!
 
   expect(logo.width).toBeGreaterThanOrEqual(40)
   expect(logo.x).toBeLessThan(80)
   expect(contents.x).toBeGreaterThan(viewport.width / 2)
-  expect(settings.x + settings.width).toBeGreaterThan(viewport.width - 60)
+  expect(rightmost.x + rightmost.width).toBeGreaterThan(viewport.width - 60)
 })
 
 test('the logo has no hover effect while reading, only the pointer cursor', async ({ page }) => {
@@ -327,8 +327,152 @@ test('code is set in the preferred monospace stack', async ({ page }) => {
     return doc.defaultView!.getComputedStyle(code).fontFamily
   })
 
-  expect(family.startsWith('Menlo, Hack, Monaco, MonoLisa, "JetBrains Mono"')).toBe(true)
+  expect(family.startsWith('Menlo, "Hack Nerd Font", "Hack Nerd Font Mono", Hack, Monaco, MonoLisa, "JetBrains Mono"')).toBe(true)
   expect(family.endsWith('monospace')).toBe(true)
+})
+
+test('the position slider is a thin line with a small dot, like Kindle', async ({ page }) => {
+  // Chrome does not report computed sizes for slider pseudo-elements, so read the rules.
+  const sizes = await page.evaluate(() => {
+    const rules = [...document.styleSheets]
+      .flatMap((sheet) => [...sheet.cssRules])
+      .filter((rule): rule is CSSStyleRule => rule instanceof CSSStyleRule)
+    const find = (selector: string) =>
+      rules.find((rule) => rule.selectorText.includes(`.reader__slider::${selector}`))!.style
+    return {
+      track: parseFloat(find('-webkit-slider-runnable-track').height),
+      thumb: parseFloat(find('-webkit-slider-thumb').width),
+    }
+  })
+
+  expect(sizes.track).toBeLessThanOrEqual(2)
+  expect(sizes.thumb).toBeLessThanOrEqual(12)
+})
+
+test('paragraphs keep their indent when each one is wrapped in its own div', async ({ page }) => {
+  const indents = await page.evaluate(() => {
+    const doc = (window as unknown as { __folio: { currentDocument(): Document } }).__folio.currentDocument()
+    doc.body.insertAdjacentHTML(
+      'beforeend',
+      '<div><p id="wrapped-one">One.</p></div><div><p id="wrapped-two">Two.</p></div>' +
+        '<h2>Heading</h2><p id="after-heading">After.</p>',
+    )
+    const indent = (id: string) => getComputedStyle(doc.getElementById(id)!).textIndent
+    return [indent('wrapped-one'), indent('wrapped-two'), indent('after-heading')]
+  })
+
+  expect(indents).toEqual(['30px', '30px', '0px']) // 1.5em at 20px; none after a heading
+})
+
+test('full screen hides both bars and gives the page the whole window', async ({ page }) => {
+  const normal = (await page.locator('.reader__stage').boundingBox())!
+
+  await page.getByRole('button', { name: 'Full screen' }).click()
+
+  await expect(page.locator('.reader--immersive')).toHaveCount(1)
+  await expect(page.locator('.reader__header')).toHaveCSS('opacity', '0')
+  await expect(page.locator('.reader__footer')).toHaveCSS('opacity', '0')
+  const full = (await page.locator('.reader__stage').boundingBox())!
+  expect(full.y).toBe(0)
+  expect(full.height).toBeGreaterThan(normal.height + 60)
+})
+
+test('the top bar returns when the pointer goes to the top, the bottom bar at the bottom', async ({ page }) => {
+  await page.getByRole('button', { name: 'Full screen' }).click()
+  const header = page.locator('.reader__header')
+  const footer = page.locator('.reader__footer')
+  const height = await page.evaluate(() => window.innerHeight)
+  await expect(header).toHaveCSS('opacity', '0')
+
+  await page.mouse.move(600, 6)
+  await expect(header).toHaveCSS('opacity', '1')
+  await expect(footer).toHaveCSS('opacity', '0')
+
+  await page.mouse.move(600, height / 2)
+  await expect(header).toHaveCSS('opacity', '0')
+
+  await page.mouse.move(600, height - 6)
+  await expect(footer).toHaveCSS('opacity', '1')
+  await expect(header).toHaveCSS('opacity', '0')
+
+  await page.mouse.move(600, height / 2)
+  await expect(footer).toHaveCSS('opacity', '0')
+})
+
+test('the bars slide with an animation rather than snapping', async ({ page }) => {
+  await page.getByRole('button', { name: 'Full screen' }).click()
+  const header = page.locator('.reader__header')
+  await expect(header).toHaveCSS('opacity', '0')
+
+  const transition = await header.evaluate((el) => getComputedStyle(el).transitionProperty)
+
+  expect(transition).toContain('transform')
+  expect(transition).toContain('opacity')
+})
+
+test('arrow keys and the mouse wheel turn pages in full screen', async ({ page }) => {
+  await page.getByRole('button', { name: 'Full screen' }).click()
+  const height = await page.evaluate(() => window.innerHeight)
+  await page.mouse.move(600, height / 2)
+  const text = () => page.getByTestId('page-status').textContent()
+  const first = await text()
+
+  await page.keyboard.press('ArrowRight')
+  await expect.poll(text).not.toBe(first)
+  const second = await text()
+  await page.waitForTimeout(300) // foliate ignores a turn during a short page-turn lock
+  await page.keyboard.press('ArrowLeft')
+  await expect.poll(text).toBe(first)
+
+  await page.waitForTimeout(450) // the wheel waits briefly between page turns
+  await page.mouse.wheel(0, 200) // scroll down: next page
+  await expect.poll(text).toBe(second)
+  await page.waitForTimeout(450)
+  await page.mouse.wheel(0, -200) // scroll up: previous page
+  await expect.poll(text).toBe(first)
+})
+
+test('one wheel gesture turns one page, even when it sends many events', async ({ page }) => {
+  const height = await page.evaluate(() => window.innerHeight)
+  await page.mouse.move(600, height / 2)
+  const text = () => page.getByTestId('page-status').textContent()
+  const first = await text()
+
+  for (const delta of [120, 90, 60, 40, 25, 12]) await page.mouse.wheel(0, delta)
+
+  await expect.poll(text).not.toBe(first)
+  const afterGesture = await text()
+  await page.waitForTimeout(400)
+  expect(await text()).toBe(afterGesture) // momentum events did not turn more pages
+  await page.mouse.wheel(0, -200)
+  await expect.poll(text, { timeout: 2000 }).not.toBe(afterGesture)
+})
+
+test('the exit button and Escape both leave full screen', async ({ page }) => {
+  await page.getByRole('button', { name: 'Full screen' }).click()
+  await page.mouse.move(600, 6)
+  await page.getByRole('button', { name: 'Exit full screen' }).click()
+  await expect(page.locator('.reader--immersive')).toHaveCount(0)
+  await expect(page.locator('.reader__header')).toHaveCSS('opacity', '1')
+
+  await page.getByRole('button', { name: 'Full screen' }).click()
+  await expect(page.locator('.reader--immersive')).toHaveCount(1)
+  await page.keyboard.press('Escape')
+
+  await expect(page.locator('.reader--immersive')).toHaveCount(0)
+})
+
+test('the settings popover keeps the top bar visible in full screen', async ({ page }) => {
+  await page.getByRole('button', { name: 'Full screen' }).click()
+  const height = await page.evaluate(() => window.innerHeight)
+  await page.mouse.move(600, 6)
+  await page.getByRole('button', { name: 'Reader settings' }).click()
+
+  await page.mouse.move(600, height / 2)
+  await page.waitForTimeout(500)
+
+  await expect(page.locator('.reader__header')).toHaveCSS('opacity', '1')
+  await expect(page.getByRole('dialog', { name: 'Reader settings' })).toBeVisible()
 })
 
 /** Computed styles of the first paragraph and body of the displayed section. */

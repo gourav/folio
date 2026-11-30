@@ -66,7 +66,7 @@ export const FONTS: Record<FontId, { label: string; family: string }> = {
 
 /** Code font preference order, then generic fallbacks. Installed fonts only; none are bundled. */
 export const MONO_FAMILY =
-  "Menlo, Hack, Monaco, MonoLisa, 'JetBrains Mono', ui-monospace, 'SFMono-Regular', Consolas, 'Liberation Mono', monospace"
+  "Menlo, 'Hack Nerd Font', 'Hack Nerd Font Mono', Hack, Monaco, MonoLisa, 'JetBrains Mono', ui-monospace, 'SFMono-Regular', Consolas, 'Liberation Mono', monospace"
 
 export const FONT_IDS = Object.keys(FONTS) as FontId[]
 
@@ -111,11 +111,13 @@ a, a * { color: ${theme.link} !important; }
 ::selection { background: color-mix(in srgb, ${theme.highlight.color} ${Math.round(theme.highlight.opacity * 100)}%, transparent); }
 
 /* Classic book typesetting: indented paragraphs, no gap between them by default
-   (both adjustable per book), and no indent after a heading, rule or block. */
+   (both adjustable per book), and no indent after a heading, rule or block.
+   Deliberately not a :first-child rule: many books wrap every paragraph in its own
+   div, which would make every paragraph a first child and remove all indents. */
 p { margin: ${settings.paragraphSpacing}em 0 0; text-indent: 1.5em; }
 h1 + p, h2 + p, h3 + p, h4 + p, h5 + p, h6 + p, hr + p, figure + p, blockquote + p,
 ul + p, ol + p, pre + p, table + p,
-p:first-child, blockquote p, li > p, td > p, th > p, figcaption > p { text-indent: 0; }
+blockquote p, li > p, td > p, th > p, figcaption > p { text-indent: 0; }
 
 h1, h2, h3, h4, h5, h6 {
   font-weight: 700;
