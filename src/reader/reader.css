@@ -9,6 +9,10 @@
 
 .reader__header {
   position: relative;
+  z-index: 3; /* above the page, so its shadow falls on the text area */
+  box-shadow:
+    0 1px 0 color-mix(in srgb, var(--reader-fg) 8%, transparent),
+    0 8px 16px -8px var(--reader-shadow);
   display: grid;
   grid-template-columns: 1fr minmax(0, 2fr) 1fr;
   align-items: center;
@@ -580,7 +584,6 @@
 
 .reader--immersive .reader__header {
   top: 0;
-  box-shadow: 0 1px 0 color-mix(in srgb, var(--reader-fg) 10%, transparent);
 }
 
 .reader--immersive .reader__footer {

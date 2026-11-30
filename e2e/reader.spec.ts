@@ -475,6 +475,90 @@ test('the settings popover keeps the top bar visible in full screen', async ({ p
   await expect(page.getByRole('dialog', { name: 'Reader settings' })).toBeVisible()
 })
 
+test('the top bar casts a shadow over the page, on every theme and in full screen', async ({ page }) => {
+  const header = page.locator('.reader__header')
+  const stage = page.locator('.reader__stage')
+  const shadow = () => header.evaluate((el) => getComputedStyle(el).boxShadow)
+  const zIndexes = () =>
+    page.evaluate(() => {
+      const z = (selector: string) => Number(getComputedStyle(document.querySelector(selector)!).zIndex)
+      return { header: z('.reader__header'), stage: Number.isNaN(z('.reader__stage')) ? 0 : z('.reader__stage') }
+    })
+
+  // The shadow has to fall on the page, so the bar sits above it.
+  const { header: headerZ, stage: stageZ } = await zIndexes()
+  expect(headerZ).toBeGreaterThan(stageZ)
+  await expect(stage).toBeVisible()
+
+  for (const theme of ['White', 'Green', 'Sepia', 'Black']) {
+    await page.getByRole('button', { name: 'Reader settings' }).click()
+    await page.getByRole('radio', { name: theme }).click()
+    await page.getByRole('button', { name: 'Reader settings' }).click()
+    const value = await shadow()
+    expect(value, `${theme} theme`).not.toBe('none')
+    expect(value, `${theme} theme`).toMatch(/-8px/) // the soft spread under the bar
+  }
+
+  await page.getByRole('button', { name: 'Full screen' }).click()
+  await page.mouse.move(600, 6)
+  await expect(header).toHaveCSS('opacity', '1')
+  expect(await shadow()).toMatch(/-8px/)
+})
+
+test('the settings popup closes on an outside click, but not on a click inside it', async ({ page }) => {
+  const popup = page.getByRole('dialog', { name: 'Reader settings' })
+  const open = () => page.getByRole('button', { name: 'Reader settings' }).click()
+  await open()
+  await expect(popup).toBeVisible()
+
+  await popup.getByRole('radio', { name: 'Sepia' }).click() // inside: stays open
+  await popup.getByRole('button', { name: 'Larger text' }).click()
+  await expect(popup).toBeVisible()
+
+  await page.locator('.reader__title').click() // outside, on the top bar
+  await expect(popup).toHaveCount(0)
+
+  await open()
+  await expect(popup).toBeVisible()
+  await page.getByRole('button', { name: 'Previous page' }).click() // outside, on the page
+  await expect(popup).toHaveCount(0)
+})
+
+test('the settings popup closes when the book text is clicked', async ({ page }) => {
+  const popup = page.getByRole('dialog', { name: 'Reader settings' })
+  await page.getByRole('button', { name: 'Reader settings' }).click()
+  await expect(popup).toBeVisible()
+  const height = await page.evaluate(() => window.innerHeight)
+
+  await page.mouse.click(600, height / 2) // lands on the text, which lives in an iframe
+
+  await expect(popup).toHaveCount(0)
+})
+
+test('the settings button toggles the popup, and Escape closes it', async ({ page }) => {
+  const popup = page.getByRole('dialog', { name: 'Reader settings' })
+  const toggle = page.getByRole('button', { name: 'Reader settings' })
+
+  await toggle.click()
+  await expect(popup).toBeVisible()
+  await toggle.click()
+  await expect(popup).toHaveCount(0)
+
+  await toggle.click()
+  await expect(popup).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(popup).toHaveCount(0)
+})
+
+test('the contents and highlights panels stay open while you read', async ({ page }) => {
+  await page.getByRole('button', { name: 'Highlights', exact: true }).click()
+  const height = await page.evaluate(() => window.innerHeight)
+
+  await page.mouse.click(300, height / 2)
+
+  await expect(page.getByRole('complementary', { name: 'Highlights' })).toBeVisible()
+})
+
 /** Computed styles of the first paragraph and body of the displayed section. */
 async function sectionStyles(page: Page) {
   return page.evaluate(() => {

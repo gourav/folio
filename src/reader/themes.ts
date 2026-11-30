@@ -9,6 +9,8 @@ export interface Theme {
   highlight: { color: string; opacity: number }
   /** Muted text for UI chrome (header, footer). */
   muted: string
+  /** Shadow tone under the top bar; light on Black, where a dark one would vanish. */
+  shadow: string
 }
 
 /** Colors sampled from the Kindle web reader. */
@@ -20,6 +22,7 @@ export const THEMES: Record<ThemeId, Theme> = {
     link: '#0b5cad',
     highlight: { color: '#ffd600', opacity: 0.35 },
     muted: '#5f6368',
+    shadow: 'rgb(0 0 0 / 0.18)',
   },
   green: {
     label: 'Green',
@@ -28,6 +31,7 @@ export const THEMES: Record<ThemeId, Theme> = {
     link: '#0b5a3a',
     highlight: { color: '#ffd600', opacity: 0.45 },
     muted: '#51645b',
+    shadow: 'rgb(20 50 30 / 0.24)',
   },
   sepia: {
     label: 'Sepia',
@@ -36,6 +40,7 @@ export const THEMES: Record<ThemeId, Theme> = {
     link: '#7a3b12',
     highlight: { color: '#ffd600', opacity: 0.45 },
     muted: '#7d6a58',
+    shadow: 'rgb(60 40 20 / 0.24)',
   },
   black: {
     label: 'Black',
@@ -44,6 +49,7 @@ export const THEMES: Record<ThemeId, Theme> = {
     link: '#7fb2ff',
     highlight: { color: '#ffd600', opacity: 0.40 },
     muted: '#8a8a8a',
+    shadow: 'rgb(255 255 255 / 0.10)',
   },
 }
 

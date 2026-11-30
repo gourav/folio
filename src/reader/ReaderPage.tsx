@@ -131,6 +131,8 @@ export function ReaderPage() {
       },
       onHighlightClick: setClicked,
       onPointerY: movePointer,
+      // The settings popup closes when the book text is pressed; side panels stay open.
+      onPageClick: () => setPanel((current) => (current === 'settings' ? null : current)),
     })
     reader.current = instance
     if (import.meta.env.DEV) (window as unknown as { __folio?: FoliateReader }).__folio = instance
@@ -198,6 +200,17 @@ export function ReaderPage() {
       if (document.fullscreenElement) void document.exitFullscreen().catch(() => {})
     }
   }, [movePointer, exitImmersive])
+
+  // The settings popup closes on any press outside it (the toggle button handles itself).
+  useEffect(() => {
+    if (panel !== 'settings') return
+    const onPointerDown = (event: PointerEvent) => {
+      if ((event.target as Element).closest('.settings, [data-settings-toggle]')) return
+      setPanel(null)
+    }
+    document.addEventListener('pointerdown', onPointerDown)
+    return () => document.removeEventListener('pointerdown', onPointerDown)
+  }, [panel])
 
   useEffect(() => {
     function onKey(event: KeyboardEvent) {
@@ -286,6 +299,7 @@ export function ReaderPage() {
     '--reader-bg': theme.bg,
     '--reader-fg': theme.fg,
     '--reader-muted': theme.muted,
+    '--reader-shadow': theme.shadow,
     '--reader-text-width': (settings ?? DEFAULT_SETTINGS).textWidth,
   } as CSSProperties
   const sliderValue = Math.round((location?.fraction ?? book?.fraction ?? 0) * SLIDER_STEPS)
@@ -322,6 +336,7 @@ export function ReaderPage() {
             type="button"
             className="icon-button"
             aria-label="Reader settings"
+            data-settings-toggle=""
             aria-expanded={panel === 'settings'}
             onClick={() => setPanel(panel === 'settings' ? null : 'settings')}
           >

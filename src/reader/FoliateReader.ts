@@ -59,6 +59,8 @@ export interface ReaderHandlers {
   onHighlightClick: (click: { cfi: string; box: Box }) => void
   /** Pointer height in viewport coordinates, also reported while it is over the book text. */
   onPointerY?: (y: number) => void
+  /** A press inside the book text, which the page itself would not otherwise see. */
+  onPageClick?: () => void
 }
 
 /** Thin wrapper over foliate-js's <foliate-view> for Folio's needs. */
@@ -221,7 +223,10 @@ export class FoliateReader {
       const top = doc.defaultView?.frameElement?.getBoundingClientRect().top ?? 0
       this.#handlers.onPointerY?.(event.clientY + top)
     })
-    doc.addEventListener('mousedown', () => this.#handlers.onSelection(null))
+    doc.addEventListener('mousedown', () => {
+      this.#handlers.onSelection(null)
+      this.#handlers.onPageClick?.()
+    })
     const check = () => this.#reportSelection(doc, index)
     doc.addEventListener('mouseup', check)
     doc.addEventListener('keyup', (event) => {
