@@ -296,6 +296,41 @@ test('the logo stays in the header while reading, with icon actions on the right
   expect(settings.x + settings.width).toBeGreaterThan(viewport.width - 60)
 })
 
+test('the logo has no hover effect while reading, only the pointer cursor', async ({ page }) => {
+  const brand = page.locator('.reader .brand')
+  const style = () =>
+    brand.evaluate((el) => {
+      const css = getComputedStyle(el)
+      return { background: css.backgroundColor, cursor: css.cursor, shadow: css.boxShadow, filter: css.filter }
+    })
+  const before = await style()
+
+  await brand.hover()
+
+  const hovered = await style()
+  expect(hovered).toEqual(before)
+  expect(hovered.cursor).toBe('pointer')
+  expect(hovered.background).toBe('rgba(0, 0, 0, 0)')
+})
+
+test('code is set in the preferred monospace stack', async ({ page }) => {
+  await page.getByRole('link', { name: 'Back to library' }).click()
+  await page.getByTestId('upload-input').setInputFiles('e2e/fixtures/styled.epub')
+  await page.getByRole('link', { name: 'Read Styled Fixture' }).click()
+  await expect(status(page)).toContainText('Page 1 of')
+
+  const family = await page.evaluate(() => {
+    const doc = (window as unknown as { __folio: { currentDocument(): Document } }).__folio.currentDocument()
+    const code = doc.createElement('code')
+    code.textContent = 'x'
+    doc.body.append(code)
+    return doc.defaultView!.getComputedStyle(code).fontFamily
+  })
+
+  expect(family.startsWith('Menlo, Hack, Monaco, MonoLisa, "JetBrains Mono"')).toBe(true)
+  expect(family.endsWith('monospace')).toBe(true)
+})
+
 /** Computed styles of the first paragraph and body of the displayed section. */
 async function sectionStyles(page: Page) {
   return page.evaluate(() => {

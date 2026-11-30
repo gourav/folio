@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { buildReaderCss, clampSizeStep, FONTS, SIZE_STEPS, THEMES } from './themes'
+import { buildReaderCss, clampSizeStep, FONTS, MONO_FAMILY, SIZE_STEPS, THEMES } from './themes'
 
 describe('buildReaderCss', () => {
   it('enforces theme colors, font family and size with !important', () => {
@@ -59,6 +59,16 @@ describe('buildReaderCss', () => {
 
     expect(css).toContain('table, figure, blockquote { break-inside: avoid; }')
     expect(css).not.toMatch(/\b(pre|li)\b[^{}]*\{[^}]*break-inside/)
+  })
+
+  it('sets code in Menlo, Hack, Monaco, MonoLisa, JetBrains Mono, then the generic defaults', () => {
+    const css = buildReaderCss({ themeId: 'white', fontId: 'bitter', sizeStep: 3, ...TYPOGRAPHY })
+
+    expect(css).toContain(`pre, code, kbd, samp, tt { font-family: ${MONO_FAMILY};`)
+    const order = ['Menlo', 'Hack', 'Monaco', 'MonoLisa', "'JetBrains Mono'", 'ui-monospace', 'monospace']
+    const positions = order.map((name) => MONO_FAMILY.indexOf(name))
+    expect(positions.every((p) => p >= 0)).toBe(true)
+    expect(positions).toEqual([...positions].sort((a, b) => a - b))
   })
 
   it('clamps an out-of-range size step', () => {

@@ -64,6 +64,10 @@ export const FONTS: Record<FontId, { label: string; family: string }> = {
   },
 }
 
+/** Code font preference order, then generic fallbacks. Installed fonts only; none are bundled. */
+export const MONO_FAMILY =
+  "Menlo, Hack, Monaco, MonoLisa, 'JetBrains Mono', ui-monospace, 'SFMono-Regular', Consolas, 'Liberation Mono', monospace"
+
 export const FONT_IDS = Object.keys(FONTS) as FontId[]
 
 /** Body text sizes in px. `Settings.sizeStep` indexes into this. */
@@ -156,7 +160,7 @@ figure img, p > img:only-child, div > img:only-child { display: block; margin: 1
 figure { margin: 1.2em 0; text-align: center; }
 figcaption { margin-top: 0.5em; font-size: 0.85em; opacity: 0.75; text-align: center; text-indent: 0; }
 
-pre, code, kbd, samp, tt { font-family: ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace; font-size: 0.85em; }
+pre, code, kbd, samp, tt { font-family: ${MONO_FAMILY}; font-size: 0.85em; }
 code { padding: 0.1em 0.3em; border-radius: 4px; background: color-mix(in srgb, ${theme.fg} 9%, transparent); }
 pre {
   margin: 1.1em 0;

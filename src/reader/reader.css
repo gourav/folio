@@ -23,12 +23,7 @@
 
 .reader .brand {
   justify-self: start;
-  padding: 4px 10px 4px 4px;
-  border-radius: 999px;
-}
-
-.reader .brand:hover {
-  background: color-mix(in srgb, var(--reader-fg) 9%, transparent);
+  cursor: pointer;
 }
 
 .reader__title {
