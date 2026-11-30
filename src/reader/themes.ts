@@ -1,12 +1,12 @@
-import type { FontId, Settings, ThemeId } from '../db/types'
+import type { FontId, Settings, ThemeId, Typography } from '../db/types'
 
 export interface Theme {
   label: string
   bg: string
   fg: string
   link: string
-  /** Translucent highlight background. */
-  highlight: string
+  /** Highlight fill; opacity is per theme so it stays readable. */
+  highlight: { color: string; opacity: number }
   /** Muted text for UI chrome (header, footer). */
   muted: string
 }
@@ -18,7 +18,7 @@ export const THEMES: Record<ThemeId, Theme> = {
     bg: '#ffffff',
     fg: '#000000',
     link: '#0b5cad',
-    highlight: 'rgb(255 214 0 / 0.35)',
+    highlight: { color: '#ffd600', opacity: 0.35 },
     muted: '#5f6368',
   },
   green: {
@@ -26,7 +26,7 @@ export const THEMES: Record<ThemeId, Theme> = {
     bg: '#c3e6cd',
     fg: '#2f3c37',
     link: '#0b5a3a',
-    highlight: 'rgb(255 214 0 / 0.45)',
+    highlight: { color: '#ffd600', opacity: 0.45 },
     muted: '#51645b',
   },
   sepia: {
@@ -34,7 +34,7 @@ export const THEMES: Record<ThemeId, Theme> = {
     bg: '#e6ddc5',
     fg: '#4f3527',
     link: '#7a3b12',
-    highlight: 'rgb(255 214 0 / 0.45)',
+    highlight: { color: '#ffd600', opacity: 0.45 },
     muted: '#7d6a58',
   },
   black: {
@@ -42,7 +42,7 @@ export const THEMES: Record<ThemeId, Theme> = {
     bg: '#000000',
     fg: '#bebebe',
     link: '#7fb2ff',
-    highlight: 'rgb(255 214 0 / 0.40)',
+    highlight: { color: '#ffd600', opacity: 0.40 },
     muted: '#8a8a8a',
   },
 }
@@ -50,8 +50,12 @@ export const THEMES: Record<ThemeId, Theme> = {
 export const THEME_IDS = Object.keys(THEMES) as ThemeId[]
 
 export const FONTS: Record<FontId, { label: string; family: string }> = {
+  bitter: {
+    label: 'Bitter',
+    family: "'Bitter', Georgia, 'Times New Roman', serif",
+  },
   serif: {
-    label: 'Serif',
+    label: 'Literata',
     family: "'Literata Variable', Georgia, 'Times New Roman', serif",
   },
   sans: {
@@ -72,8 +76,6 @@ export function clampSizeStep(step: number): number {
 /** Tailwind green-400 and the quote-mark green from the user's Mahesh reader. */
 const BLOCKQUOTE_ACCENT = '#4ade80'
 const QUOTE_MARK = '#78c0a8'
-/** Mahesh uses leading-8 (2rem) on 1rem text, i.e. a ratio of 2. */
-const LINE_HEIGHT = 2
 
 /**
  * The one stylesheet injected into every section. Publisher CSS is removed
@@ -81,7 +83,7 @@ const LINE_HEIGHT = 2
  * Kindle-like defaults and enforce theme, font family and size.
  */
 export function buildReaderCss(
-  settings: Pick<Settings, 'themeId' | 'fontId' | 'sizeStep'>,
+  settings: Pick<Settings, 'themeId' | 'fontId' | 'sizeStep'> & Typography,
 ): string {
   const theme = THEMES[settings.themeId]
   const font = FONTS[settings.fontId].family
@@ -97,7 +99,7 @@ body {
   color: ${theme.fg} !important;
   font-family: ${font} !important;
   font-size: ${size}px !important;
-  line-height: ${LINE_HEIGHT} !important;
+  line-height: ${settings.lineHeight} !important;
   text-align: justify;
   hyphens: auto;
   -webkit-hyphens: auto;
@@ -106,10 +108,10 @@ body {
 body, body * { color: inherit; }
 body :not(pre):not(code):not(kbd):not(samp):not(tt) { font-family: inherit; }
 a, a * { color: ${theme.link} !important; }
-::selection { background: ${theme.highlight}; }
+::selection { background: color-mix(in srgb, ${theme.highlight.color} ${Math.round(theme.highlight.opacity * 100)}%, transparent); }
 
 /* Prose preset from the user's Mahesh reader: indented paragraphs with a small top gap. */
-p { margin: 0.5em 0 0; text-indent: 2em; }
+p { margin: ${settings.paragraphSpacing}em 0 0; text-indent: 2em; }
 h1 + p, h2 + p, h3 + p, h4 + p, h5 + p, h6 + p,
 blockquote > p:first-child, li > p, td > p, th > p, figcaption > p { text-indent: 0; }
 

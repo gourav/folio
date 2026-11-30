@@ -12,15 +12,15 @@ test.beforeEach(async ({ page }) => {
 test('overrides publisher colors, fonts and sizes from every source', async ({ page }) => {
   const s = await sectionStyles(page)
 
-  // Theme "white" at the default size step (20px); the book's <style>, linked
+  // Theme "white", Bitter, at the default size step (20px); the book's <style>, linked
   // CSS, inline styles and <font> tags asked for magenta/Impact/48px.
   expect(s.bodyColor).toBe('rgb(0, 0, 0)')
   expect(s.bodyBg).toBe('rgb(255, 255, 255)')
-  expect(s.bodyFont).toContain('Literata')
+  expect(s.bodyFont).toContain('Bitter')
   expect(s.bodySize).toBe('20px')
   expect(s.pColor).toBe('rgb(0, 0, 0)')
   expect(s.pBg).toBe('rgba(0, 0, 0, 0)')
-  expect(s.pFont).toContain('Literata')
+  expect(s.pFont).toContain('Bitter')
   expect(s.pSize).toBe('20px')
   expect(s.publisherStyles).toBe(0)
 })
@@ -104,6 +104,120 @@ test('a book in progress appears under Continue reading', async ({ page }) => {
   await expect(page.getByRole('heading', { name: 'Continue reading' })).toBeVisible()
 })
 
+test('line height and paragraph spacing are remembered per book', async ({ page }) => {
+  const defaults = await sectionStyles(page)
+  expect(defaults.pLineHeight).toBe('40px') // 2 x 20px
+  expect(defaults.pMarginTop).toBe('10px') // 0.5em
+
+  await page.getByRole('button', { name: 'Reader settings' }).click()
+  await page.getByRole('button', { name: 'Increase line height' }).click()
+  await page.getByRole('button', { name: 'Increase paragraph spacing' }).click()
+
+  const changed = await sectionStyles(page)
+  expect(changed.pLineHeight).toBe('44px') // 2.2 x 20px
+  expect(changed.pMarginTop).toBe('15px') // 0.75em
+
+  await page.reload()
+  await expect(status(page)).toContainText('Page 1 of')
+  const reloaded = await sectionStyles(page)
+  expect(reloaded.pLineHeight).toBe('44px')
+  expect(reloaded.pMarginTop).toBe('15px')
+
+  // Another book is unaffected.
+  await page.getByRole('link', { name: 'Back to library' }).click()
+  await page.getByTestId('upload-input').setInputFiles('e2e/fixtures/sample.epub')
+  await page.getByRole('link', { name: 'Read Sample Book' }).click()
+  await expect(status(page)).toContainText('Page 1 of')
+  const other = await sectionStyles(page)
+  expect(other.pLineHeight).toBe('40px')
+
+  // Resetting restores the defaults for the first book only.
+  await page.getByRole('link', { name: 'Back to library' }).click()
+  await page.getByRole('link', { name: 'Read Styled Fixture' }).click()
+  await expect(status(page)).toContainText('Page 1 of')
+  await page.getByRole('button', { name: 'Reader settings' }).click()
+  await page.getByRole('button', { name: 'Reset to defaults' }).click()
+  const reset = await sectionStyles(page)
+  expect(reset.pLineHeight).toBe('40px')
+  expect(reset.pMarginTop).toBe('10px')
+})
+
+test('selecting text offers to highlight it, and highlights persist', async ({ page }) => {
+  await selectFirstParagraph(page)
+  await selectionToolbar(page).getByRole('button', { name: 'Highlight' }).click()
+
+  await page.getByRole('button', { name: 'Highlights', exact: true }).click()
+  const panel = page.getByRole('complementary', { name: 'Highlights' })
+  await expect(panel.locator('.highlight-item')).toHaveCount(1)
+  await expect(panel).toContainText('Chapter 1 paragraph 1.')
+
+  await page.reload()
+  await expect(status(page)).toContainText('Page 1 of')
+  await page.getByRole('button', { name: 'Highlights', exact: true }).click()
+  await expect(page.locator('.highlight-item')).toHaveCount(1)
+})
+
+test('highlights are drawn in the section and redrawn after a reload', async ({ page }) => {
+  await selectFirstParagraph(page)
+  await selectionToolbar(page).getByRole('button', { name: 'Highlight' }).click()
+  await expect.poll(() => drawnHighlightCount(page)).toBe(1)
+
+  await page.reload()
+  await expect(status(page)).toContainText('Page 1 of')
+
+  await expect.poll(() => drawnHighlightCount(page)).toBe(1)
+})
+
+test('a selection inside an existing highlight is not saved twice', async ({ page }) => {
+  await selectFirstParagraph(page)
+  await selectionToolbar(page).getByRole('button', { name: 'Highlight' }).click()
+  await expect(page.locator('.popover')).toHaveCount(0)
+
+  await selectFirstParagraph(page, { from: 10, to: 30 })
+  await selectionToolbar(page).getByRole('button', { name: 'Highlight' }).click()
+
+  await expect(page.getByRole('status')).toHaveText('Already highlighted')
+  await page.getByRole('button', { name: 'Highlights', exact: true }).click()
+  await expect(page.locator('.highlight-item')).toHaveCount(1)
+})
+
+test('a larger selection replaces the highlights it covers', async ({ page }) => {
+  await selectFirstParagraph(page, { from: 10, to: 30 })
+  await selectionToolbar(page).getByRole('button', { name: 'Highlight' }).click()
+  await expect(page.locator('.popover')).toHaveCount(0)
+
+  await selectFirstParagraph(page)
+  await selectionToolbar(page).getByRole('button', { name: 'Highlight' }).click()
+
+  await page.getByRole('button', { name: 'Highlights', exact: true }).click()
+  await expect(page.locator('.highlight-item')).toHaveCount(1)
+  await expect(page.locator('.highlight-item')).toContainText('Chapter 1 paragraph 1.')
+})
+
+test('copies a quote as: curly quotes, em dash, title, author', async ({ page, context }) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write'])
+  await selectFirstParagraph(page)
+  await selectionToolbar(page).getByRole('button', { name: 'Highlight' }).click()
+  await page.getByRole('button', { name: 'Highlights', exact: true }).click()
+
+  await page.getByRole('button', { name: 'Copy quote' }).click()
+
+  const copied = await page.evaluate(() => navigator.clipboard.readText())
+  expect(copied).toMatch(/^“Chapter 1 paragraph 1\. The quick brown fox .*enormous type\.” — Styled Fixture, Pat Publisher$/)
+})
+
+test('deleting a highlight removes it from the list and the page', async ({ page }) => {
+  await selectFirstParagraph(page)
+  await selectionToolbar(page).getByRole('button', { name: 'Highlight' }).click()
+  await expect.poll(() => drawnHighlightCount(page)).toBe(1)
+  await page.getByRole('button', { name: 'Highlights', exact: true }).click()
+
+  await page.getByRole('button', { name: 'Delete highlight' }).click()
+
+  await expect(page.locator('.highlight-item')).toHaveCount(0)
+  await expect.poll(() => drawnHighlightCount(page)).toBe(0)
+})
+
 /** Computed styles of the first paragraph and body of the displayed section. */
 async function sectionStyles(page: Page) {
   return page.evaluate(() => {
@@ -121,6 +235,8 @@ async function sectionStyles(page: Page) {
       pBg: p.backgroundColor,
       pFont: p.fontFamily,
       pSize: p.fontSize,
+      pLineHeight: p.lineHeight,
+      pMarginTop: p.marginTop,
       pwned: (doc.defaultView as unknown as { __pwned?: number }).__pwned,
       attrs: [
         doc.documentElement.getAttribute('data-pwned'),
@@ -133,4 +249,40 @@ async function sectionStyles(page: Page) {
 
 function status(page: Page) {
   return page.getByTestId('page-status')
+}
+
+function selectionToolbar(page: Page) {
+  return page.getByRole('toolbar', { name: 'Selection actions' })
+}
+
+/** Selects text in the first paragraph the way a mouse drag would, then releases. */
+async function selectFirstParagraph(page: Page, range?: { from: number; to: number }) {
+  await page.evaluate((r) => {
+    const reader = (window as unknown as { __folio: { currentDocument(): Document | undefined } })
+      .__folio
+    const doc = reader.currentDocument()!
+    const text = doc.querySelector('p')!.firstChild!
+    const selection = doc.getSelection()!
+    const selected = doc.createRange()
+    if (r) {
+      selected.setStart(text, r.from)
+      selected.setEnd(text, r.to)
+    } else {
+      selected.selectNodeContents(doc.querySelector('p')!)
+    }
+    selection.removeAllRanges()
+    selection.addRange(selected)
+    doc.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }))
+  }, range)
+}
+
+/** Number of highlights foliate has drawn in the displayed section (one group per highlight). */
+async function drawnHighlightCount(page: Page): Promise<number> {
+  return page.evaluate(() => {
+    const view = document.querySelector('foliate-view') as HTMLElement & {
+      renderer: { getContents(): { overlayer?: { element: Element } }[] }
+    }
+    const overlayer = view.renderer.getContents()[0]?.overlayer
+    return overlayer ? overlayer.element.querySelectorAll('g').length : 0
+  })
 }

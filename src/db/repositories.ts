@@ -1,11 +1,11 @@
 import Dexie from 'dexie'
 import { db as defaultDb, type FolioDb } from './db'
-import type { Book, Highlight, Settings } from './types'
+import type { Book, Highlight, Settings, Typography } from './types'
 
 export const DEFAULT_SETTINGS: Settings = {
   id: 'app',
   themeId: 'white',
-  fontId: 'serif',
+  fontId: 'bitter',
   sizeStep: 3,
   columns: 2,
 }
@@ -63,6 +63,11 @@ export class BookRepository {
     })
   }
 
+  /** Saves this book's typography overrides; `undefined` resets to the defaults. */
+  async saveTypography(id: string, typography: Partial<Typography> | undefined): Promise<void> {
+    await this.#db.books.update(id, { typography })
+  }
+
   /** Deletes the book and all of its highlights. */
   async remove(id: string): Promise<void> {
     await this.#db.transaction('rw', this.#db.books, this.#db.highlights, async () => {
@@ -93,6 +98,14 @@ export class HighlightRepository {
 
   async remove(id: string): Promise<void> {
     await this.#db.highlights.delete(id)
+  }
+
+  /** Atomically stores `highlight` and deletes the highlights it supersedes. */
+  async replace(removeIds: string[], highlight: Highlight): Promise<void> {
+    await this.#db.transaction('rw', this.#db.highlights, async () => {
+      await this.#db.highlights.bulkDelete(removeIds)
+      await this.#db.highlights.add(highlight)
+    })
   }
 }
 

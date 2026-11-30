@@ -41,6 +41,19 @@ export interface FoliateRenderer extends HTMLElement {
   getContents(): SectionContents[]
 }
 
+export interface DrawAnnotationDetail {
+  draw: (func: import('./overlayer.js').DrawFunction, options?: import('./overlayer.js').DrawOptions) => void
+  annotation: { value: string }
+  doc: Document
+  range: Range
+}
+
+export interface ShowAnnotationDetail {
+  value: string
+  index: number
+  range: Range
+}
+
 export class View extends HTMLElement {
   book: FoliateBook
   renderer: FoliateRenderer
@@ -51,6 +64,10 @@ export class View extends HTMLElement {
   next(): Promise<void>
   prev(): Promise<void>
   close(): void
+  /** CFI for a range inside section `index`. */
+  getCFI(index: number, range?: Range): string
+  addAnnotation(annotation: { value: string }, remove?: boolean): Promise<unknown>
+  deleteAnnotation(annotation: { value: string }): Promise<unknown>
 }
 
 export function makeBook(file: File | Blob): Promise<FoliateBook>

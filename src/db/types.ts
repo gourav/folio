@@ -1,3 +1,11 @@
+/** Reading typography that each book remembers for itself. */
+export interface Typography {
+  /** Unitless multiple of the font size. */
+  lineHeight: number
+  /** Gap between paragraphs, in em. */
+  paragraphSpacing: number
+}
+
 export interface Book {
   /** SHA-256 hex of the epub file; identical uploads share an id. */
   id: string
@@ -11,6 +19,8 @@ export interface Book {
   /** Reading progress, 0..1. */
   fraction: number
   finishedAt?: number
+  /** Per-book overrides; unset fields use DEFAULT_TYPOGRAPHY. */
+  typography?: Partial<Typography>
 }
 
 export interface Highlight {
@@ -23,7 +33,7 @@ export interface Highlight {
 }
 
 export type ThemeId = 'white' | 'green' | 'sepia' | 'black'
-export type FontId = 'serif' | 'sans'
+export type FontId = 'bitter' | 'serif' | 'sans'
 
 export interface Settings {
   /** Always 'app': there is a single settings record. */

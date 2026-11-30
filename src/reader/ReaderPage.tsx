@@ -1,41 +1,69 @@
+import { useLiveQuery } from 'dexie-react-hooks'
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react'
 import { Link, useParams } from 'react-router-dom'
-import { BookRepository, DEFAULT_SETTINGS, SettingsRepository } from '../db/repositories'
-import type { Book, Settings } from '../db/types'
-import { ChevronLeft, ChevronRight, Library, TextSize } from '../ui/icons'
-import { FoliateReader, type ReaderLocation } from './FoliateReader'
+import {
+  BookRepository,
+  DEFAULT_SETTINGS,
+  HighlightRepository,
+  SettingsRepository,
+} from '../db/repositories'
+import type { Book, Highlight, Settings, Typography } from '../db/types'
+import { ChevronLeft, ChevronRight, Copy, Highlighter, TextSize, Trash } from '../ui/icons'
+import { FoliateReader, type Box, type ReaderLocation, type TextSelection } from './FoliateReader'
+import { formatQuote, resolveOverlap } from './highlights'
+import { HighlightsPanel } from './HighlightsPanel'
+import { Popover } from './Popover'
 import { ReaderSettings } from './ReaderSettings'
 import { THEMES } from './themes'
+import { DEFAULT_TYPOGRAPHY, resolveTypography } from './typography'
 import './reader.css'
 
 const books = new BookRepository()
+const highlightsRepo = new HighlightRepository()
 const settingsRepo = new SettingsRepository()
 
 const SAVE_DELAY_MS = 500
 const SLIDER_STEPS = 1000
+const NOTICE_MS = 2200
+
+type Panel = 'settings' | 'highlights' | null
+
+interface Start {
+  settings: Settings
+  typography: Typography
+}
 
 export function ReaderPage() {
   const { bookId = '' } = useParams()
   const [book, setBook] = useState<Book | null | undefined>(undefined)
   const [settings, setSettings] = useState<Settings>()
-  /** Settings at load time; later changes are applied live without reopening. */
-  const [startSettings, setStartSettings] = useState<Settings>()
+  const [typography, setTypography] = useState<Typography>(DEFAULT_TYPOGRAPHY)
+  /** What the reader opens with; later changes are applied live without reopening. */
+  const [start, setStart] = useState<Start>()
   const [location, setLocation] = useState<ReaderLocation>()
   const [error, setError] = useState<string>()
-  const [panelOpen, setPanelOpen] = useState(false)
+  const [panel, setPanel] = useState<Panel>(null)
+  const [ready, setReady] = useState(false)
+  const [selection, setSelection] = useState<TextSelection | null>(null)
+  const [clicked, setClicked] = useState<{ cfi: string; box: Box } | null>(null)
+  const [notice, setNotice] = useState<string>()
 
   const host = useRef<HTMLDivElement>(null)
   const reader = useRef<FoliateReader>(null)
   const pendingSave = useRef<{ cfi: string; fraction: number }>(null)
   const saveTimer = useRef<ReturnType<typeof setTimeout>>(undefined)
 
+  const highlights = useLiveQuery(() => highlightsRepo.listByBook(bookId), [bookId])
+
   useEffect(() => {
     let cancelled = false
     void Promise.all([books.get(bookId), settingsRepo.get()]).then(([found, stored]) => {
       if (cancelled) return
+      const own = resolveTypography(found)
       setBook(found ?? null)
       setSettings(stored)
-      setStartSettings(stored)
+      setTypography(own)
+      setStart({ settings: stored, typography: own })
     })
     return () => {
       cancelled = true
@@ -51,35 +79,121 @@ export function ReaderPage() {
 
   useEffect(() => {
     const target = host.current
-    const start = startSettings
     if (!book || !start || !target) return
 
-    const instance = new FoliateReader(target, (next) => {
-      setLocation(next)
-      pendingSave.current = { cfi: next.cfi, fraction: next.fraction }
-      clearTimeout(saveTimer.current)
-      saveTimer.current = setTimeout(flushSave, SAVE_DELAY_MS)
+    const instance = new FoliateReader(target, {
+      onRelocate: (next) => {
+        setLocation(next)
+        pendingSave.current = { cfi: next.cfi, fraction: next.fraction }
+        clearTimeout(saveTimer.current)
+        saveTimer.current = setTimeout(flushSave, SAVE_DELAY_MS)
+      },
+      onSelection: (next) => {
+        setSelection(next)
+        if (next) setClicked(null)
+      },
+      onHighlightClick: setClicked,
     })
     reader.current = instance
     if (import.meta.env.DEV) (window as unknown as { __folio?: FoliateReader }).__folio = instance
     void books.markOpened(book.id)
-    instance.open(book.file, book.lastCfi, start).catch((cause: unknown) => {
-      console.error(cause)
-      setError('This book could not be opened.')
-    })
+    instance
+      .open(book.file, book.lastCfi, { ...start.settings, ...start.typography })
+      .then(() => setReady(true))
+      .catch((cause: unknown) => {
+        console.error(cause)
+        setError('This book could not be opened.')
+      })
 
     return () => {
       flushSave()
       instance.destroy()
       reader.current = null
+      setReady(false)
     }
-  }, [book, startSettings, flushSave])
+  }, [book, start, flushSave])
+
+  // Keep the drawn highlights in step with the database.
+  useEffect(() => {
+    if (ready && highlights) reader.current?.syncHighlights(highlights.map((h) => h.cfi))
+  }, [ready, highlights])
+
+  useEffect(() => {
+    if (!notice) return
+    const timer = setTimeout(() => setNotice(undefined), NOTICE_MS)
+    return () => clearTimeout(timer)
+  }, [notice])
+
+  useEffect(() => {
+    function onKey(event: KeyboardEvent) {
+      if (event.key !== 'Escape') return
+      setPanel(null)
+      setClicked(null)
+    }
+    document.addEventListener('keydown', onKey)
+    return () => document.removeEventListener('keydown', onKey)
+  }, [])
 
   function changeSettings(changes: Partial<Omit<Settings, 'id'>>) {
     const next = { ...(settings ?? DEFAULT_SETTINGS), ...changes }
     setSettings(next)
-    reader.current?.applySettings(next)
+    reader.current?.applySettings({ ...next, ...typography })
     void settingsRepo.update(changes)
+  }
+
+  function changeTypography(changes: Partial<Typography>) {
+    const next = { ...typography, ...changes }
+    setTypography(next)
+    reader.current?.applySettings({ ...(settings ?? DEFAULT_SETTINGS), ...next })
+    void books.saveTypography(bookId, next)
+  }
+
+  function resetTypography() {
+    setTypography(DEFAULT_TYPOGRAPHY)
+    reader.current?.applySettings({ ...(settings ?? DEFAULT_SETTINGS), ...DEFAULT_TYPOGRAPHY })
+    void books.saveTypography(bookId, undefined)
+  }
+
+  async function createHighlight(chosen: TextSelection) {
+    const result = resolveOverlap(highlights ?? [], chosen.cfi)
+    chosen.clear()
+    setSelection(null)
+    if (result.action === 'skip') {
+      setNotice('Already highlighted')
+      return
+    }
+    await highlightsRepo.replace(
+      result.replace.map((h) => h.id),
+      {
+        id: crypto.randomUUID(),
+        bookId,
+        cfi: chosen.cfi,
+        text: chosen.text,
+        sectionLabel: reader.current?.chapter ?? '',
+        createdAt: Date.now(),
+      },
+    )
+  }
+
+  async function copyQuote(highlight: Pick<Highlight, 'text'>) {
+    if (!book) return
+    try {
+      await navigator.clipboard.writeText(formatQuote(highlight.text, book.title, book.author))
+      setNotice('Quote copied')
+    } catch {
+      setNotice('Could not copy to the clipboard')
+    }
+  }
+
+  async function copySelection(chosen: TextSelection) {
+    await copyQuote(chosen)
+    chosen.clear()
+    setSelection(null)
+  }
+
+  function deleteHighlight(highlight: Highlight) {
+    setClicked(null)
+    void highlightsRepo.remove(highlight.id)
   }
 
   if (book === null) {
@@ -97,12 +211,13 @@ export function ReaderPage() {
     '--reader-fg': theme.fg,
     '--reader-muted': theme.muted,
   } as CSSProperties
+  const clickedHighlight = clicked ? highlights?.find((h) => h.cfi === clicked.cfi) : undefined
 
   return (
     <div className="reader" style={style}>
       <header className="reader__header">
         <Link to="/" className="reader__back" aria-label="Back to library">
-          <Library />
+          <ChevronLeft width={18} height={18} />
           <span>Library</span>
         </Link>
         <h1 className="reader__title">{book?.title}</h1>
@@ -110,14 +225,29 @@ export function ReaderPage() {
           <button
             type="button"
             className="icon-button"
+            aria-label="Highlights"
+            aria-expanded={panel === 'highlights'}
+            onClick={() => setPanel(panel === 'highlights' ? null : 'highlights')}
+          >
+            <Highlighter />
+          </button>
+          <button
+            type="button"
+            className="icon-button"
             aria-label="Reader settings"
-            aria-expanded={panelOpen}
-            onClick={() => setPanelOpen((open) => !open)}
+            aria-expanded={panel === 'settings'}
+            onClick={() => setPanel(panel === 'settings' ? null : 'settings')}
           >
             <TextSize />
           </button>
-          {panelOpen && settings && (
-            <ReaderSettings settings={settings} onChange={changeSettings} />
+          {panel === 'settings' && settings && (
+            <ReaderSettings
+              settings={settings}
+              typography={typography}
+              onChange={changeSettings}
+              onTypographyChange={changeTypography}
+              onTypographyReset={resetTypography}
+            />
           )}
         </div>
       </header>
@@ -163,6 +293,48 @@ export function ReaderPage() {
           <span />
         </div>
       </footer>
+
+      {panel === 'highlights' && (
+        <HighlightsPanel
+          highlights={highlights ?? []}
+          onJump={(h) => void reader.current?.goToCfi(h.cfi)}
+          onCopy={(h) => void copyQuote(h)}
+          onDelete={deleteHighlight}
+          onClose={() => setPanel(null)}
+        />
+      )}
+
+      {selection && (
+        <Popover box={selection.box} label="Selection actions">
+          <button type="button" onClick={() => void createHighlight(selection)}>
+            <Highlighter width={16} height={16} />
+            Highlight
+          </button>
+          <button type="button" onClick={() => void copySelection(selection)}>
+            <Copy width={16} height={16} />
+            Copy
+          </button>
+        </Popover>
+      )}
+
+      {clicked && clickedHighlight && (
+        <Popover box={clicked.box} label="Highlight actions">
+          <button type="button" onClick={() => void copyQuote(clickedHighlight)}>
+            <Copy width={16} height={16} />
+            Copy
+          </button>
+          <button type="button" onClick={() => deleteHighlight(clickedHighlight)}>
+            <Trash width={16} height={16} />
+            Remove
+          </button>
+        </Popover>
+      )}
+
+      {notice && (
+        <p className="reader__notice" role="status">
+          {notice}
+        </p>
+      )}
     </div>
   )
 }

@@ -4,7 +4,7 @@ import { Link } from 'react-router-dom'
 import { BookRepository } from '../db/repositories'
 import type { Book } from '../db/types'
 import { importEpub, ImportError } from '../lib/importBook'
-import { Library as LibraryIcon, Search, Upload } from '../ui/icons'
+import { Search, Upload } from '../ui/icons'
 import { BookCard } from './BookCard'
 import { BookCover } from './BookCover'
 import { ConfirmDialog } from './ConfirmDialog'
@@ -79,18 +79,12 @@ export function Library() {
       }}
       onDrop={onDrop}
     >
-      <nav className="rail" aria-label="Primary">
-        <Link to="/" className="rail__item rail__item--active" aria-label="Library" aria-current="page">
-          <LibraryIcon />
-        </Link>
-        <button type="button" className="rail__item" aria-label="Upload EPUB" onClick={() => input.current?.click()}>
-          <Upload />
-        </button>
-      </nav>
-
-      <div className="content">
       <header className="topbar">
-        <h1 className="topbar__title">Library</h1>
+        <Link to="/" className="brand" aria-label="Folio home">
+          <span className="logo-mark" aria-hidden="true" />
+          <span className="brand__name">Folio</span>
+        </Link>
+        <span className="topbar__spacer" />
         <label className="search">
           <Search width={16} height={16} />
           <input
@@ -121,12 +115,21 @@ export function Library() {
 
       <main className="shell">
         {loaded && all.length === 0 && (
-          <button type="button" className="empty" onClick={() => input.current?.click()}>
-            <span className="empty__title">Drop a Book or Click to begin.</span>
-            <span className="empty__hint">
-              EPUB files only. Your books, progress and highlights stay in this browser.
-            </span>
-          </button>
+          <section className="empty">
+            <div className="empty__mark" aria-hidden="true">
+              <span className="logo-mark" />
+            </div>
+            <h1>Your shelf is empty</h1>
+            <p>
+              Add an EPUB to start reading. Your books, reading progress and highlights stay
+              privately in this browser.
+            </p>
+            <button type="button" className="button button--primary" onClick={() => input.current?.click()}>
+              <Upload width={16} height={16} />
+              Upload EPUB
+            </button>
+            <span className="empty__hint">or drop files anywhere on this page</span>
+          </section>
         )}
 
         {continueBook && (
@@ -142,7 +145,7 @@ export function Library() {
                 <progress value={continueBook.fraction} max={1} aria-label="Reading progress" />
                 <span>{progressLabel(continueBook)} complete</span>
               </div>
-              <Link to={`/read/${continueBook.id}`} className="button button--primary hero__cta">
+              <Link to={`/read/${continueBook.id}`} className="button button--primary">
                 Continue reading
               </Link>
             </div>
@@ -182,7 +185,6 @@ export function Library() {
           </section>
         )}
       </main>
-      </div>
 
       {toasts.length > 0 && (
         <ul className="toasts" role="alert">

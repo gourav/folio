@@ -1,32 +1,28 @@
-# React + TypeScript + Vite
+# Folio
 
-This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
+A private, in-browser EPUB reader. Upload an EPUB and read it with Kindle-style
+paging, themes (White, Green, Sepia, Black), your own font, size, line height and
+paragraph spacing (per book), reading progress, and highlights. Everything stays in
+the browser (IndexedDB); there is no backend.
 
-Currently, two official plugins are available:
+- **Rendering:** [foliate-js](https://github.com/johnfactotum/foliate-js), vendored in
+  `src/vendor/foliate-js` (see `VENDOR.md` there).
+- **Publisher styling is ignored on purpose.** Each section is sanitized before it loads
+  (`src/reader/sanitize.ts`): scripts and CSS are blocked, inline styles and legacy
+  presentational tags are dropped, and Folio's own stylesheet (`src/reader/themes.ts`)
+  controls colors, fonts and sizes.
+- **Quotes** copy as `“text” — Title, Author`.
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+## Develop
 
-## React Compiler
-
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
-
-## Expanding the Oxlint configuration
-
-If you are developing a production application, we recommend enabling type-aware lint rules by installing `tsrs` and editing `.oxlintrc.json`:
-
-```json
-{
-  "$schema": "./node_modules/oxlint/configuration_schema.json",
-  "plugins": ["react", "typescript", "oxc"],
-  "options": {
-    "typeAware": true
-  },
-  "rules": {
-    "react/rules-of-hooks": "error",
-    "react/only-export-components": ["warn", { "allowConstantExport": true }]
-  }
-}
+```sh
+npm install
+npm run dev        # http://localhost:5173
+npm test           # unit tests (Vitest)
+npm run e2e        # end-to-end tests (Playwright, uses the installed Chrome)
+npm run lint
+npm run build
 ```
 
-See the [Oxlint rules documentation](https://oxc.rs/docs/guide/usage/linter/rules) for the full list of rules and categories.
+Fonts: Bitter (from the author's earlier Mahesh project), Literata and Open Sans for the
+reader; Inter for the interface. The logo is from the Mahesh project.

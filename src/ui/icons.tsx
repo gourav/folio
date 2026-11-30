@@ -73,3 +73,16 @@ export const Close = (p: SVGProps<SVGSVGElement>) => (
     <path d="M6 6l12 12M18 6L6 18" />
   </Icon>
 )
+
+export const Highlighter = (p: SVGProps<SVGSVGElement>) => (
+  <Icon {...p}>
+    <path d="M4 20h5l10.5-10.5a2.1 2.1 0 000-3L17.5 4.5a2.1 2.1 0 00-3 0L4 15v5zM13 6l5 5" />
+  </Icon>
+)
+
+export const Copy = (p: SVGProps<SVGSVGElement>) => (
+  <Icon {...p}>
+    <rect x="8" y="8" width="12" height="12" rx="2" />
+    <path d="M16 8V6a2 2 0 00-2-2H6a2 2 0 00-2 2v8a2 2 0 002 2h2" />
+  </Icon>
+)

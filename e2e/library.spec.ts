@@ -7,7 +7,7 @@ test.beforeEach(async ({ page }) => {
 })
 
 test('shows an empty state before any book is added', async ({ page }) => {
-  await expect(page.getByText('Drop a Book or Click to begin.')).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Your shelf is empty' })).toBeVisible()
 })
 
 test('uploading an epub shows it in the library with title and author', async ({ page }) => {

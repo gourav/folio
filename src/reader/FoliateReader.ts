@@ -1,10 +1,20 @@
-import { makeBook, type RelocateDetail, type View } from '../vendor/foliate-js/view.js'
-import type { Settings } from '../db/types'
+import {
+  makeBook,
+  type DrawAnnotationDetail,
+  type RelocateDetail,
+  type ShowAnnotationDetail,
+  type View,
+} from '../vendor/foliate-js/view.js'
+import { Overlayer } from '../vendor/foliate-js/overlayer.js'
+import type { Settings, Typography } from '../db/types'
 import { fontFaceCss } from './fonts'
+import { cleanText } from './highlights'
+import { normalizeToText } from './range'
 import { installSanitizer } from './sanitize'
-import { buildReaderCss } from './themes'
+import { buildReaderCss, THEMES } from './themes'
 
-export type ReaderSettings = Pick<Settings, 'themeId' | 'fontId' | 'sizeStep' | 'columns'>
+export type ReaderSettings = Pick<Settings, 'themeId' | 'fontId' | 'sizeStep' | 'columns'> &
+  Typography
 
 export interface ReaderLocation {
   /** Whole-book progress, 0..1. */
@@ -19,18 +29,41 @@ export interface ReaderLocation {
   chapter: string
 }
 
+/** Viewport-relative box, used to place popovers next to text. */
+export interface Box {
+  left: number
+  top: number
+  right: number
+  bottom: number
+}
+
+export interface TextSelection {
+  cfi: string
+  text: string
+  box: Box
+  clear: () => void
+}
+
+export interface ReaderHandlers {
+  onRelocate: (location: ReaderLocation) => void
+  /** Called with `null` when the selection is cleared. */
+  onSelection: (selection: TextSelection | null) => void
+  onHighlightClick: (click: { cfi: string; box: Box }) => void
+}
+
 /** Thin wrapper over foliate-js's <foliate-view> for Folio's needs. */
 export class FoliateReader {
   #view: View
   #settings!: ReaderSettings
-  #onRelocate: (location: ReaderLocation) => void
+  #handlers: ReaderHandlers
+  #highlights = new Set<string>()
   #destroyed = false
 
-  constructor(host: HTMLElement, onRelocate: (location: ReaderLocation) => void) {
+  constructor(host: HTMLElement, handlers: ReaderHandlers) {
     this.#view = document.createElement('foliate-view') as View
     this.#view.style.cssText = 'display:block;width:100%;height:100%'
     host.append(this.#view)
-    this.#onRelocate = onRelocate
+    this.#handlers = handlers
   }
 
   async open(file: Blob, lastCfi: string | undefined, settings: ReaderSettings) {
@@ -44,9 +77,19 @@ export class FoliateReader {
       this.#emitLocation((event as CustomEvent<RelocateDetail>).detail)
     })
     view.addEventListener('load', (event) => {
-      // Key events inside a section iframe never reach the parent document.
-      const { doc } = (event as CustomEvent<{ doc: Document }>).detail
-      doc.addEventListener('keydown', this.#onKeyDown)
+      const { doc, index } = (event as CustomEvent<{ doc: Document; index: number }>).detail
+      this.#watchSection(doc, index)
+    })
+    view.addEventListener('create-overlay', () => {
+      for (const cfi of this.#highlights) void view.addAnnotation({ value: cfi })
+    })
+    view.addEventListener('draw-annotation', (event) => {
+      const { draw } = (event as CustomEvent<DrawAnnotationDetail>).detail
+      draw(Overlayer.highlight, { color: THEMES[this.#settings.themeId].highlight.color })
+    })
+    view.addEventListener('show-annotation', (event) => {
+      const { value, range } = (event as CustomEvent<ShowAnnotationDetail>).detail
+      this.#handlers.onHighlightClick({ cfi: value, box: boxOf(range) })
     })
 
     await view.open(book)
@@ -64,13 +107,34 @@ export class FoliateReader {
 
   applySettings(settings: ReaderSettings) {
     this.#settings = settings
-    const renderer = this.#view.renderer
-    renderer.setAttribute('max-column-count', String(settings.columns))
-    renderer.setStyles(fontFaceCss() + buildReaderCss(settings))
+    const view = this.#view
+    view.renderer.setAttribute('max-column-count', String(settings.columns))
+    view.renderer.setStyles(fontFaceCss() + buildReaderCss(settings))
+    // Highlight opacity is per theme; foliate reads it from this custom property.
+    view.style.setProperty(
+      '--overlayer-highlight-opacity',
+      String(THEMES[settings.themeId].highlight.opacity),
+    )
   }
 
   get settings(): ReaderSettings {
     return this.#settings
+  }
+
+  /** Makes the drawn highlights match `cfis`, adding and removing as needed. */
+  syncHighlights(cfis: string[]) {
+    const next = new Set(cfis)
+    for (const cfi of this.#highlights) {
+      if (!next.has(cfi)) void this.#view.deleteAnnotation({ value: cfi })
+    }
+    for (const cfi of next) {
+      if (!this.#highlights.has(cfi)) void this.#view.addAnnotation({ value: cfi })
+    }
+    this.#highlights = next
+  }
+
+  goToCfi(cfi: string) {
+    return this.#view.goTo(cfi)
   }
 
   next() {
@@ -90,6 +154,11 @@ export class FoliateReader {
     return this.#view.goTo({ fraction })
   }
 
+  /** Label of the chapter being read, for tagging new highlights. */
+  get chapter(): string {
+    return this.#view.lastLocation?.tocItem?.label ?? ''
+  }
+
   destroy() {
     this.#destroyed = true
     document.removeEventListener('keydown', this.#onKeyDown)
@@ -101,10 +170,42 @@ export class FoliateReader {
     this.#view.remove()
   }
 
+  #watchSection(doc: Document, index: number) {
+    // Events inside a section iframe never reach the parent document.
+    doc.addEventListener('keydown', this.#onKeyDown)
+    doc.addEventListener('mousedown', () => this.#handlers.onSelection(null))
+    const check = () => this.#reportSelection(doc, index)
+    doc.addEventListener('mouseup', check)
+    doc.addEventListener('keyup', (event) => {
+      if (event.shiftKey) check()
+    })
+  }
+
+  #reportSelection(doc: Document, index: number) {
+    const selection = doc.getSelection()
+    if (!selection || selection.isCollapsed || selection.rangeCount === 0) {
+      this.#handlers.onSelection(null)
+      return
+    }
+    const range = normalizeToText(selection.getRangeAt(0))
+    const text = cleanText(range.toString())
+    if (!text) {
+      this.#handlers.onSelection(null)
+      return
+    }
+    this.#handlers.onSelection({
+      cfi: this.#view.getCFI(index, range),
+      text,
+      box: boxOf(range),
+      clear: () => selection.removeAllRanges(),
+    })
+  }
+
   #onKeyDown = (event: KeyboardEvent) => {
     if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey) return
     const target = event.target as HTMLElement | null
     if (target?.closest?.('input, textarea, select, [contenteditable]')) return
+    if (event.shiftKey) return // shift+arrows extend a text selection
     if (event.key === 'ArrowRight') {
       event.preventDefault()
       void this.next()
@@ -117,7 +218,7 @@ export class FoliateReader {
   #emitLocation(detail: RelocateDetail) {
     const { location, fraction, cfi, tocItem } = detail
     const atEnd = this.#view.renderer.atEnd
-    this.#onRelocate({
+    this.#handlers.onRelocate({
       // The end of the book is exactly 1, regardless of rounding.
       fraction: atEnd ? 1 : fraction,
       percent: atEnd ? 100 : Math.min(99, Math.round(fraction * 100)),
@@ -127,5 +228,18 @@ export class FoliateReader {
       atEnd,
       chapter: tocItem?.label ?? '',
     })
+  }
+}
+
+/** A range's box in page (viewport) coordinates, accounting for the section iframe's position. */
+function boxOf(range: Range): Box {
+  const rect = range.getBoundingClientRect()
+  const frame = range.startContainer.ownerDocument?.defaultView?.frameElement
+  const offset = frame?.getBoundingClientRect() ?? { left: 0, top: 0 }
+  return {
+    left: rect.left + offset.left,
+    top: rect.top + offset.top,
+    right: rect.right + offset.left,
+    bottom: rect.bottom + offset.top,
   }
 }

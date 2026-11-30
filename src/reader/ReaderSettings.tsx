@@ -1,12 +1,27 @@
-import type { FontId, Settings, ThemeId } from '../db/types'
+import type { FontId, Settings, ThemeId, Typography } from '../db/types'
 import { FONT_IDS, FONTS, SIZE_STEPS, THEME_IDS, THEMES, clampSizeStep } from './themes'
+import {
+  LINE_HEIGHT_STEPS,
+  PARAGRAPH_SPACING_STEPS,
+  hasTypographyOverrides,
+  stepFrom,
+} from './typography'
 
 interface Props {
   settings: Settings
+  typography: Typography
   onChange: (changes: Partial<Omit<Settings, 'id'>>) => void
+  onTypographyChange: (changes: Partial<Typography>) => void
+  onTypographyReset: () => void
 }
 
-export function ReaderSettings({ settings, onChange }: Props) {
+export function ReaderSettings({
+  settings,
+  typography,
+  onChange,
+  onTypographyChange,
+  onTypographyReset,
+}: Props) {
   const lastStep = SIZE_STEPS.length - 1
   return (
     <div className="settings" role="dialog" aria-label="Reader settings">
@@ -87,6 +102,59 @@ export function ReaderSettings({ settings, onChange }: Props) {
           ))}
         </div>
       </section>
+
+      <section className="settings__book">
+        <h2>This book</h2>
+        <StepRow
+          label="Line height"
+          value={typography.lineHeight}
+          format={(v) => v.toFixed(1)}
+          steps={LINE_HEIGHT_STEPS}
+          onChange={(lineHeight) => onTypographyChange({ lineHeight })}
+        />
+        <StepRow
+          label="Paragraph spacing"
+          value={typography.paragraphSpacing}
+          format={(v) => `${v}em`}
+          steps={PARAGRAPH_SPACING_STEPS}
+          onChange={(paragraphSpacing) => onTypographyChange({ paragraphSpacing })}
+        />
+        <button
+          type="button"
+          className="link-button"
+          disabled={!hasTypographyOverrides({ typography })}
+          onClick={onTypographyReset}
+        >
+          Reset to defaults
+        </button>
+      </section>
+    </div>
+  )
+}
+
+interface StepRowProps {
+  label: string
+  value: number
+  steps: number[]
+  format: (value: number) => string
+  onChange: (value: number) => void
+}
+
+function StepRow({ label, value, steps, format, onChange }: StepRowProps) {
+  const less = stepFrom(steps, value, -1)
+  const more = stepFrom(steps, value, 1)
+  return (
+    <div className="step-row">
+      <span>{label}</span>
+      <div className="stepper stepper--compact">
+        <button type="button" aria-label={`Decrease ${label.toLowerCase()}`} disabled={less === value} onClick={() => onChange(less)}>
+          &minus;
+        </button>
+        <output aria-label={label}>{format(value)}</output>
+        <button type="button" aria-label={`Increase ${label.toLowerCase()}`} disabled={more === value} onClick={() => onChange(more)}>
+          +
+        </button>
+      </div>
     </div>
   )
 }
