@@ -3,17 +3,22 @@ import {
   type DrawAnnotationDetail,
   type RelocateDetail,
   type ShowAnnotationDetail,
+  type TocItem,
   type View,
 } from '../vendor/foliate-js/view.js'
 import { Overlayer } from '../vendor/foliate-js/overlayer.js'
 import type { Settings, Typography } from '../db/types'
 import { fontFaceCss } from './fonts'
 import { cleanText } from './highlights'
+import { textLayout } from './layout'
 import { normalizeToText } from './range'
 import { installSanitizer } from './sanitize'
 import { buildReaderCss, THEMES } from './themes'
 
-export type ReaderSettings = Pick<Settings, 'themeId' | 'fontId' | 'sizeStep' | 'columns'> &
+export type ReaderSettings = Pick<
+  Settings,
+  'themeId' | 'fontId' | 'sizeStep' | 'columns' | 'textWidth'
+> &
   Typography
 
 export interface ReaderLocation {
@@ -27,6 +32,8 @@ export interface ReaderLocation {
   cfi: string
   atEnd: boolean
   chapter: string
+  /** Href of the current table-of-contents entry, '' when unknown. */
+  tocHref: string
 }
 
 /** Viewport-relative box, used to place popovers next to text. */
@@ -54,6 +61,8 @@ export interface ReaderHandlers {
 /** Thin wrapper over foliate-js's <foliate-view> for Folio's needs. */
 export class FoliateReader {
   #view: View
+  #host: HTMLElement
+  #resizeObserver: ResizeObserver
   #settings!: ReaderSettings
   #handlers: ReaderHandlers
   #highlights = new Set<string>()
@@ -63,7 +72,10 @@ export class FoliateReader {
     this.#view = document.createElement('foliate-view') as View
     this.#view.style.cssText = 'display:block;width:100%;height:100%'
     host.append(this.#view)
+    this.#host = host
     this.#handlers = handlers
+    this.#resizeObserver = new ResizeObserver(() => this.#applyLayout())
+    this.#resizeObserver.observe(host)
   }
 
   async open(file: Blob, lastCfi: string | undefined, settings: ReaderSettings) {
@@ -97,7 +109,6 @@ export class FoliateReader {
     const renderer = view.renderer
     renderer.setAttribute('flow', 'paginated')
     renderer.setAttribute('gap', '6%')
-    renderer.setAttribute('max-inline-size', '660px')
     renderer.setAttribute('max-block-size', '1600px')
     this.applySettings(settings)
 
@@ -109,12 +120,27 @@ export class FoliateReader {
     this.#settings = settings
     const view = this.#view
     view.renderer.setAttribute('max-column-count', String(settings.columns))
+    this.#applyLayout()
     view.renderer.setStyles(fontFaceCss() + buildReaderCss(settings))
     // Highlight opacity is per theme; foliate reads it from this custom property.
     view.style.setProperty(
       '--overlayer-highlight-opacity',
       String(THEMES[settings.themeId].highlight.opacity),
     )
+  }
+
+  /** Sizes the text block to the share of the screen the reader asked for. */
+  #applyLayout() {
+    const renderer = this.#view.renderer
+    if (!this.#settings || !renderer) return
+    const { width, maxInlineSize } = textLayout(
+      this.#host.clientWidth,
+      this.#settings.textWidth,
+      this.#settings.columns,
+    )
+    this.#view.style.width = `${width}px`
+    this.#view.style.marginInline = 'auto'
+    renderer.setAttribute('max-inline-size', `${maxInlineSize}px`)
   }
 
   get settings(): ReaderSettings {
@@ -131,6 +157,15 @@ export class FoliateReader {
       if (!this.#highlights.has(cfi)) void this.#view.addAnnotation({ value: cfi })
     }
     this.#highlights = next
+  }
+
+  /** The book's table of contents (empty when it has none). */
+  get toc(): TocItem[] {
+    return this.#view.book?.toc ?? []
+  }
+
+  goToHref(href: string) {
+    return this.#view.goTo(href)
   }
 
   goToCfi(cfi: string) {
@@ -161,6 +196,7 @@ export class FoliateReader {
 
   destroy() {
     this.#destroyed = true
+    this.#resizeObserver.disconnect()
     document.removeEventListener('keydown', this.#onKeyDown)
     try {
       this.#view.close()
@@ -227,6 +263,7 @@ export class FoliateReader {
       cfi,
       atEnd,
       chapter: tocItem?.label ?? '',
+      tocHref: tocItem?.href ?? '',
     })
   }
 }

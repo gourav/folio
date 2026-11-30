@@ -1,4 +1,5 @@
 import Dexie from 'dexie'
+import { slugify, uniqueSlug } from '../lib/slug'
 import { db as defaultDb, type FolioDb } from './db'
 import type { Book, Highlight, Settings, Typography } from './types'
 
@@ -8,10 +9,14 @@ export const DEFAULT_SETTINGS: Settings = {
   fontId: 'bitter',
   sizeStep: 3,
   columns: 2,
+  textWidth: 80,
 }
 
 /** A book is "finished" once progress reaches the last page. */
 const FINISHED_FRACTION = 1
+
+/** A book to store; the repository assigns the slug. */
+export type NewBook = Omit<Book, 'slug'>
 
 export class BookRepository {
   #db: FolioDb
@@ -21,15 +26,27 @@ export class BookRepository {
   }
 
   /** Adds the book unless one with the same id exists. Returns the stored book. */
-  async add(book: Book): Promise<{ book: Book; duplicate: boolean }> {
-    const existing = await this.#db.books.get(book.id)
-    if (existing) return { book: existing, duplicate: true }
-    await this.#db.books.add(book)
-    return { book, duplicate: false }
+  async add(input: NewBook): Promise<{ book: Book; duplicate: boolean }> {
+    return this.#db.transaction('rw', this.#db.books, async () => {
+      const existing = await this.#db.books.get(input.id)
+      if (existing) return { book: existing, duplicate: true }
+      const base = slugify(input.title)
+      const similar = await this.#db.books.where('slug').startsWith(base).primaryKeys()
+      const taken = new Set(
+        (await this.#db.books.bulkGet(similar)).flatMap((b) => (b ? [b.slug] : [])),
+      )
+      const book: Book = { ...input, slug: uniqueSlug(base, taken) }
+      await this.#db.books.add(book)
+      return { book, duplicate: false }
+    })
   }
 
   get(id: string): Promise<Book | undefined> {
     return this.#db.books.get(id)
+  }
+
+  getBySlug(slug: string): Promise<Book | undefined> {
+    return this.#db.books.where('slug').equals(slug).first()
   }
 
   /** Most recently opened first; never-opened books by date added. */

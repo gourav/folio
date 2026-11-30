@@ -218,6 +218,84 @@ test('deleting a highlight removes it from the list and the page', async ({ page
   await expect.poll(() => drawnHighlightCount(page)).toBe(0)
 })
 
+test('the contents panel lists chapters, marks the current one and jumps', async ({ page }) => {
+  await page.getByRole('button', { name: 'Contents' }).click()
+  const panel = page.getByRole('complementary', { name: 'Contents' })
+  await expect(panel.getByRole('button', { name: 'Chapter 1' })).toHaveAttribute('aria-current', 'true')
+
+  await panel.getByRole('button', { name: 'Chapter 2' }).click()
+
+  await expect(page.getByRole('complementary', { name: 'Contents' })).toHaveCount(0)
+  await expect(page.locator('.reader__chapter')).toHaveText('Chapter 2')
+
+  await page.getByRole('button', { name: 'Contents' }).click()
+  await expect(
+    page.getByRole('complementary', { name: 'Contents' }).getByRole('button', { name: 'Chapter 2' }),
+  ).toHaveAttribute('aria-current', 'true')
+})
+
+test('text width sets how much of the screen the text occupies and persists', async ({ page }) => {
+  const widthOf = () =>
+    page.evaluate(() => {
+      const view = document.querySelector('foliate-view') as HTMLElement
+      return Math.round(view.getBoundingClientRect().width / view.parentElement!.clientWidth * 100)
+    })
+  expect(await widthOf()).toBe(80)
+
+  await page.getByRole('button', { name: 'Reader settings' }).click()
+  await page.getByLabel('Text width', { exact: true }).fill('50')
+
+  await expect.poll(widthOf).toBe(50)
+  await expect(page.getByLabel('Text width value')).toHaveText('50%')
+
+  await page.reload()
+  await expect(status(page)).toContainText('Page 1 of')
+  await expect.poll(widthOf).toBe(50)
+
+  await page.getByRole('button', { name: 'Reader settings' }).click()
+  await page.getByLabel('Text width', { exact: true }).fill('95')
+  await expect.poll(widthOf).toBe(95)
+})
+
+test('page numbers stay the same when the text width changes', async ({ page }) => {
+  const total = async () => /of (\d+)/.exec(await status(page).innerText())![1]
+  const before = await total()
+
+  await page.getByRole('button', { name: 'Reader settings' }).click()
+  await page.getByLabel('Text width', { exact: true }).fill('40')
+
+  await expect.poll(total).toBe(before) // pages are Kindle-style locations of fixed text size
+})
+
+test('the address and tab title name the book instead of an id', async ({ page }) => {
+  await expect(page).toHaveURL(/\/read\/styled-fixture$/)
+  await expect(page).toHaveTitle('Styled Fixture · Folio')
+
+  await page.getByRole('link', { name: 'Back to library' }).click()
+
+  await expect(page).toHaveURL(/localhost:5173\/$/)
+  await expect(page).toHaveTitle('Folio')
+})
+
+test('an address that matches no book says so', async ({ page }) => {
+  await page.goto('/read/no-such-book')
+
+  await expect(page.getByText('This book is no longer in your library.')).toBeVisible()
+  await expect(page).toHaveTitle('Book not found · Folio')
+})
+
+test('the logo stays in the header while reading, with icon actions on the right', async ({ page }) => {
+  const logo = (await page.locator('.reader .brand .logo-mark').boundingBox())!
+  const contents = (await page.getByRole('button', { name: 'Contents' }).boundingBox())!
+  const settings = (await page.getByRole('button', { name: 'Reader settings' }).boundingBox())!
+  const viewport = page.viewportSize()!
+
+  expect(logo.width).toBeGreaterThanOrEqual(40)
+  expect(logo.x).toBeLessThan(80)
+  expect(contents.x).toBeGreaterThan(viewport.width / 2)
+  expect(settings.x + settings.width).toBeGreaterThan(viewport.width - 60)
+})
+
 /** Computed styles of the first paragraph and body of the displayed section. */
 async function sectionStyles(page: Page) {
   return page.evaluate(() => {

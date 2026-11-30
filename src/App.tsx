@@ -6,7 +6,7 @@ export function App() {
   return (
     <Routes>
       <Route path="/" element={<Library />} />
-      <Route path="/read/:bookId" element={<ReaderPage />} />
+      <Route path="/read/:slug" element={<ReaderPage />} />
     </Routes>
   )
 }

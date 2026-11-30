@@ -1,12 +1,14 @@
+import Dexie from 'dexie'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { createDb, type FolioDb } from './db'
 import {
   BookRepository,
+  type NewBook,
   DEFAULT_SETTINGS,
   HighlightRepository,
   SettingsRepository,
 } from './repositories'
-import type { Book, Highlight } from './types'
+import type { Highlight } from './types'
 
 let db: FolioDb
 let books: BookRepository
@@ -85,6 +87,46 @@ describe('BookRepository', () => {
     })
   })
 
+  describe('slugs', () => {
+    it('derives the slug from the title', async () => {
+      const { book } = await books.add(aBook({ id: 'a', title: 'Fabulous Adventures: in Data Structures' }))
+
+      expect(book.slug).toBe('fabulous-adventures-in-data-structures')
+    })
+
+    it('gives a second book with the same title a numbered slug', async () => {
+      await books.add(aBook({ id: 'a', title: 'Same Title' }))
+
+      const { book } = await books.add(aBook({ id: 'b', title: 'Same Title' }))
+
+      expect(book.slug).toBe('same-title-2')
+    })
+
+    it('does not mistake a longer title for a collision', async () => {
+      await books.add(aBook({ id: 'a', title: 'Algorithms' }))
+
+      const { book } = await books.add(aBook({ id: 'b', title: 'Algorithms Unlocked' }))
+
+      expect(book.slug).toBe('algorithms-unlocked')
+    })
+
+    it('finds a book by its slug', async () => {
+      await books.add(aBook({ id: 'a', title: 'Trias Algorithmica' }))
+
+      expect((await books.getBySlug('trias-algorithmica'))?.id).toBe('a')
+      expect(await books.getBySlug('nope')).toBeUndefined()
+    })
+
+    it('keeps the stored slug when the same file is uploaded again', async () => {
+      await books.add(aBook({ id: 'a', title: 'Same Title' }))
+
+      const again = await books.add(aBook({ id: 'a', title: 'Same Title' }))
+
+      expect(again.duplicate).toBe(true)
+      expect(again.book.slug).toBe('same-title')
+    })
+  })
+
   it('removes a book together with its highlights only', async () => {
     await books.add(aBook({ id: 'a' }))
     await books.add(aBook({ id: 'b' }))
@@ -135,7 +177,30 @@ describe('SettingsRepository', () => {
   })
 })
 
-function aBook(overrides: Partial<Book> & { id: string }): Book {
+describe('database migration to v2 (slugs)', () => {
+  it('gives existing books slugs, oldest first, resolving collisions', async () => {
+    const name = `folio-migration-${crypto.randomUUID()}`
+    const old = new Dexie(name)
+    old.version(1).stores({
+      books: 'id, lastOpenedAt, addedAt',
+      highlights: 'id, bookId, [bookId+createdAt]',
+      settings: 'id',
+    })
+    await old.table('books').bulkAdd([
+      { id: 'newer', title: 'Same Title', addedAt: 2 },
+      { id: 'older', title: 'Same Title', addedAt: 1 },
+      { id: 'other', title: 'Another Book', addedAt: 3 },
+    ])
+    old.close()
+
+    const migrated = createDb(name)
+    const slugs = Object.fromEntries((await migrated.books.toArray()).map((b) => [b.id, b.slug]))
+
+    expect(slugs).toEqual({ older: 'same-title', newer: 'same-title-2', other: 'another-book' })
+  })
+})
+
+function aBook(overrides: Partial<NewBook> & { id: string }): NewBook {
   return {
     title: `Title ${overrides.id}`,
     author: 'Author',

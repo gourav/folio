@@ -9,6 +9,8 @@ export interface Typography {
 export interface Book {
   /** SHA-256 hex of the epub file; identical uploads share an id. */
   id: string
+  /** URL-friendly name derived from the title, unique per book: /read/<slug>. */
+  slug: string
   title: string
   author: string
   cover?: Blob
@@ -42,4 +44,6 @@ export interface Settings {
   fontId: FontId
   sizeStep: number
   columns: 1 | 2
+  /** Share of the screen width the text occupies, in percent (like Kindle's margins). */
+  textWidth: number
 }

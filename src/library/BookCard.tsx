@@ -14,7 +14,7 @@ export function BookCard({ book, onRemove }: Props) {
   return (
     <li className="card">
       <div className="card__cover">
-        <Link to={`/read/${book.id}`} className="card__open" aria-label={`Read ${book.title}`}>
+        <Link to={`/read/${book.slug}`} className="card__open" aria-label={`Read ${book.title}`}>
           <BookCover cover={book.cover} title={book.title} />
         </Link>
         <button
@@ -26,7 +26,7 @@ export function BookCard({ book, onRemove }: Props) {
           <Trash width={16} height={16} />
         </button>
       </div>
-      <Link to={`/read/${book.id}`} className="card__text">
+      <Link to={`/read/${book.slug}`} className="card__text">
         <strong className="card__title" title={book.title}>
           {book.title}
         </strong>

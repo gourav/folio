@@ -46,6 +46,7 @@ describe('matchesQuery', () => {
 function aBook(overrides: Partial<Book>): Book {
   return {
     id: 'a',
+    slug: 'title',
     title: 'Title',
     author: 'Author',
     file: new Blob(['x']),

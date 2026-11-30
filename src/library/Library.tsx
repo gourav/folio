@@ -4,7 +4,9 @@ import { Link } from 'react-router-dom'
 import { BookRepository } from '../db/repositories'
 import type { Book } from '../db/types'
 import { importEpub, ImportError } from '../lib/importBook'
+import { Brand } from '../ui/Brand'
 import { Search, Upload } from '../ui/icons'
+import { useDocumentTitle } from '../ui/useDocumentTitle'
 import { BookCard } from './BookCard'
 import { BookCover } from './BookCover'
 import { ConfirmDialog } from './ConfirmDialog'
@@ -22,6 +24,7 @@ const FILTERS: { id: Filter; label: string }[] = [
 const TOAST_MS = 6000
 
 export function Library() {
+  useDocumentTitle()
   const list = useLiveQuery(() => books.list())
   const [query, setQuery] = useState('')
   const [filter, setFilter] = useState<Filter>('all')
@@ -80,25 +83,29 @@ export function Library() {
       onDrop={onDrop}
     >
       <header className="topbar">
-        <Link to="/" className="brand" aria-label="Folio home">
-          <span className="logo-mark" aria-hidden="true" />
-          <span className="brand__name">Folio</span>
-        </Link>
+        <Brand label="Folio home" size="large" />
         <span className="topbar__spacer" />
-        <label className="search">
-          <Search width={16} height={16} />
-          <input
-            type="search"
-            placeholder="Search title or author"
-            aria-label="Search library"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-          />
-        </label>
-        <button type="button" className="button button--primary" onClick={() => input.current?.click()}>
-          <Upload width={16} height={16} />
-          Upload EPUB
-        </button>
+        <div className="topbar__actions">
+          <label className="search">
+            <Search width={16} height={16} />
+            <input
+              type="search"
+              placeholder="Search title or author"
+              aria-label="Search library"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+            />
+          </label>
+          <button
+            type="button"
+            className="icon-action icon-action--primary"
+            aria-label="Upload EPUB"
+            title="Upload EPUB"
+            onClick={() => input.current?.click()}
+          >
+            <Upload width={22} height={22} />
+          </button>
+        </div>
         <input
           ref={input}
           type="file"
@@ -134,7 +141,7 @@ export function Library() {
 
         {continueBook && (
           <section className="hero" aria-labelledby="continue-heading">
-            <Link to={`/read/${continueBook.id}`} className="hero__cover" tabIndex={-1} aria-hidden="true">
+            <Link to={`/read/${continueBook.slug}`} className="hero__cover" tabIndex={-1} aria-hidden="true">
               <BookCover cover={continueBook.cover} title={continueBook.title} />
             </Link>
             <div className="hero__body">
@@ -145,7 +152,7 @@ export function Library() {
                 <progress value={continueBook.fraction} max={1} aria-label="Reading progress" />
                 <span>{progressLabel(continueBook)} complete</span>
               </div>
-              <Link to={`/read/${continueBook.id}`} className="button button--primary">
+              <Link to={`/read/${continueBook.slug}`} className="button button--primary">
                 Continue reading
               </Link>
             </div>

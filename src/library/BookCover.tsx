@@ -5,6 +5,10 @@ interface Props {
   title: string
 }
 
+/**
+ * Shows the cover at its natural proportions (never cropped), bottom-aligned in the
+ * caller's `--cover-w` x `--cover-h` box. Books without a cover get a placeholder.
+ */
 export function BookCover({ cover, title }: Props) {
   const [url, setUrl] = useState<string>()
 
@@ -24,5 +28,9 @@ export function BookCover({ cover, title }: Props) {
       </div>
     )
   }
-  return <img className="cover" src={url} alt={`Cover of ${title}`} />
+  return (
+    <span className="cover-frame">
+      <img className="cover" src={url} alt={`Cover of ${title}`} />
+    </span>
+  )
 }

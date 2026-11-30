@@ -8,8 +8,12 @@ import {
   SettingsRepository,
 } from '../db/repositories'
 import type { Book, Highlight, Settings, Typography } from '../db/types'
-import { ChevronLeft, ChevronRight, Copy, Highlighter, TextSize, Trash } from '../ui/icons'
+import { ChevronLeft, ChevronRight, Copy, Highlighter, List, TextSize, Trash } from '../ui/icons'
+import type { TocItem } from '../vendor/foliate-js/view.js'
+import { Brand } from '../ui/Brand'
+import { useDocumentTitle } from '../ui/useDocumentTitle'
 import { FoliateReader, type Box, type ReaderLocation, type TextSelection } from './FoliateReader'
+import { ContentsPanel } from './ContentsPanel'
 import { formatQuote, resolveOverlap } from './highlights'
 import { HighlightsPanel } from './HighlightsPanel'
 import { Popover } from './Popover'
@@ -26,7 +30,7 @@ const SAVE_DELAY_MS = 500
 const SLIDER_STEPS = 1000
 const NOTICE_MS = 2200
 
-type Panel = 'settings' | 'highlights' | null
+type Panel = 'settings' | 'highlights' | 'contents' | null
 
 interface Start {
   settings: Settings
@@ -34,7 +38,7 @@ interface Start {
 }
 
 export function ReaderPage() {
-  const { bookId = '' } = useParams()
+  const { slug = '' } = useParams()
   const [book, setBook] = useState<Book | null | undefined>(undefined)
   const [settings, setSettings] = useState<Settings>()
   const [typography, setTypography] = useState<Typography>(DEFAULT_TYPOGRAPHY)
@@ -44,20 +48,26 @@ export function ReaderPage() {
   const [error, setError] = useState<string>()
   const [panel, setPanel] = useState<Panel>(null)
   const [ready, setReady] = useState(false)
+  const [toc, setToc] = useState<TocItem[]>([])
   const [selection, setSelection] = useState<TextSelection | null>(null)
   const [clicked, setClicked] = useState<{ cfi: string; box: Box } | null>(null)
   const [notice, setNotice] = useState<string>()
+  const bookId = book?.id ?? ''
+  useDocumentTitle(book === null ? 'Book not found' : book?.title)
 
   const host = useRef<HTMLDivElement>(null)
   const reader = useRef<FoliateReader>(null)
   const pendingSave = useRef<{ cfi: string; fraction: number }>(null)
   const saveTimer = useRef<ReturnType<typeof setTimeout>>(undefined)
 
-  const highlights = useLiveQuery(() => highlightsRepo.listByBook(bookId), [bookId])
+  const highlights = useLiveQuery(
+    () => (bookId ? highlightsRepo.listByBook(bookId) : Promise.resolve([])),
+    [bookId],
+  )
 
   useEffect(() => {
     let cancelled = false
-    void Promise.all([books.get(bookId), settingsRepo.get()]).then(([found, stored]) => {
+    void Promise.all([books.getBySlug(slug), settingsRepo.get()]).then(([found, stored]) => {
       if (cancelled) return
       const own = resolveTypography(found)
       setBook(found ?? null)
@@ -68,7 +78,7 @@ export function ReaderPage() {
     return () => {
       cancelled = true
     }
-  }, [bookId])
+  }, [slug])
 
   const flushSave = useCallback(() => {
     clearTimeout(saveTimer.current)
@@ -99,7 +109,10 @@ export function ReaderPage() {
     void books.markOpened(book.id)
     instance
       .open(book.file, book.lastCfi, { ...start.settings, ...start.typography })
-      .then(() => setReady(true))
+      .then(() => {
+        setToc(instance.toc)
+        setReady(true)
+      })
       .catch((cause: unknown) => {
         console.error(cause)
         setError('This book could not be opened.')
@@ -210,18 +223,25 @@ export function ReaderPage() {
     '--reader-bg': theme.bg,
     '--reader-fg': theme.fg,
     '--reader-muted': theme.muted,
+    '--reader-text-width': (settings ?? DEFAULT_SETTINGS).textWidth,
   } as CSSProperties
   const clickedHighlight = clicked ? highlights?.find((h) => h.cfi === clicked.cfi) : undefined
 
   return (
     <div className="reader" style={style}>
       <header className="reader__header">
-        <Link to="/" className="reader__back" aria-label="Back to library">
-          <ChevronLeft width={18} height={18} />
-          <span>Library</span>
-        </Link>
+        <Brand label="Back to library" size="compact" />
         <h1 className="reader__title">{book?.title}</h1>
         <div className="reader__actions">
+          <button
+            type="button"
+            className="icon-button"
+            aria-label="Contents"
+            aria-expanded={panel === 'contents'}
+            onClick={() => setPanel(panel === 'contents' ? null : 'contents')}
+          >
+            <List />
+          </button>
           <button
             type="button"
             className="icon-button"
@@ -293,6 +313,18 @@ export function ReaderPage() {
           <span />
         </div>
       </footer>
+
+      {panel === 'contents' && (
+        <ContentsPanel
+          toc={toc}
+          currentHref={location?.tocHref ?? ''}
+          onGo={(href) => {
+            void reader.current?.goToHref(href)
+            setPanel(null)
+          }}
+          onClose={() => setPanel(null)}
+        />
+      )}
 
       {panel === 'highlights' && (
         <HighlightsPanel

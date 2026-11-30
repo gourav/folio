@@ -1,5 +1,5 @@
 import { makeBook, type Contributor, type FoliateBook } from '../vendor/foliate-js/view.js'
-import { BookRepository } from '../db/repositories'
+import { BookRepository, type NewBook } from '../db/repositories'
 import type { Book } from '../db/types'
 
 export type ImportErrorCode = 'not-epub' | 'corrupt' | 'fixed-layout'
@@ -46,7 +46,7 @@ export async function importEpub(
   }
 
   const cover = (await parsed.getCover?.().catch(() => null)) ?? undefined
-  const book: Book = {
+  const book: NewBook = {
     id,
     title: pickText(parsed.metadata?.title) || stripExtension(file.name),
     author: formatAuthors(parsed.metadata?.author),

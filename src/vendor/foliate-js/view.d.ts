@@ -3,7 +3,14 @@
 type LanguageMap = string | Record<string, string>
 export type Contributor = string | { name: LanguageMap }
 
+export interface TocItem {
+  label: string
+  href: string
+  subitems?: TocItem[]
+}
+
 export interface FoliateBook {
+  toc?: TocItem[]
   metadata?: {
     title?: LanguageMap
     author?: Contributor | Contributor[]

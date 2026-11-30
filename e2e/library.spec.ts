@@ -10,6 +10,31 @@ test('shows an empty state before any book is added', async ({ page }) => {
   await expect(page.getByRole('heading', { name: 'Your shelf is empty' })).toBeVisible()
 })
 
+test('the top bar has a legible logo on the left and icon actions on the right', async ({ page }) => {
+  const logo = (await page.locator('.brand .logo-mark').boundingBox())!
+  const upload = (await page.getByRole('button', { name: 'Upload EPUB' }).first().boundingBox())!
+  const viewport = page.viewportSize()!
+
+  expect(logo.width).toBeGreaterThanOrEqual(56)
+  expect(logo.height).toBeGreaterThanOrEqual(56)
+  expect(logo.x).toBeLessThan(80)
+  expect(upload.x).toBeGreaterThan(logo.x + logo.width)
+  expect(upload.x + upload.width).toBeGreaterThan(viewport.width - 80)
+})
+
+test('covers are shown whole at their own proportions, never cropped', async ({ page }) => {
+  await page.getByTestId('upload-input').setInputFiles(fixture('covered.epub'))
+  const cover = page.locator('.card img.cover')
+  await expect(cover).toBeVisible()
+
+  const ratio = await cover.evaluate((el) => {
+    const box = el.getBoundingClientRect()
+    return box.width / box.height
+  })
+
+  expect(ratio).toBeCloseTo(300 / 400, 1) // the fixture cover is 3:4, not 2:3
+})
+
 test('uploading an epub shows it in the library with title and author', async ({ page }) => {
   await page.getByTestId('upload-input').setInputFiles(fixture('sample.epub'))
 

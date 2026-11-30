@@ -1,4 +1,5 @@
 import type { FontId, Settings, ThemeId, Typography } from '../db/types'
+import { MAX_TEXT_WIDTH, MIN_TEXT_WIDTH, TEXT_WIDTH_STEP } from './layout'
 import { FONT_IDS, FONTS, SIZE_STEPS, THEME_IDS, THEMES, clampSizeStep } from './themes'
 import {
   LINE_HEIGHT_STEPS,
@@ -100,6 +101,28 @@ export function ReaderSettings({
               {n === 1 ? 'One' : 'Two'}
             </button>
           ))}
+        </div>
+      </section>
+
+      <section>
+        <h2>Margins</h2>
+        <div className="width-row">
+          <span>Text width</span>
+          <output aria-label="Text width value">{settings.textWidth}%</output>
+        </div>
+        <input
+          type="range"
+          className="width-slider"
+          aria-label="Text width"
+          min={MIN_TEXT_WIDTH}
+          max={MAX_TEXT_WIDTH}
+          step={TEXT_WIDTH_STEP}
+          value={settings.textWidth}
+          onChange={(e) => onChange({ textWidth: Number(e.target.value) })}
+        />
+        <div className="width-scale" aria-hidden="true">
+          <span>Wide margins</span>
+          <span>Narrow</span>
         </div>
       </section>
 
