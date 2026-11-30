@@ -1,17 +1,40 @@
 import { useLiveQuery } from 'dexie-react-hooks'
-import { useRef, useState, type DragEvent } from 'react'
+import { useEffect, useRef, useState, type DragEvent } from 'react'
 import { Link } from 'react-router-dom'
 import { BookRepository } from '../db/repositories'
+import type { Book } from '../db/types'
 import { importEpub, ImportError } from '../lib/importBook'
+import { Library as LibraryIcon, Search, Upload } from '../ui/icons'
+import { BookCard } from './BookCard'
 import { BookCover } from './BookCover'
+import { ConfirmDialog } from './ConfirmDialog'
+import { isReading, matchesFilter, matchesQuery, progressLabel, type Filter } from './progress'
+import './library.css'
 
 const books = new BookRepository()
 
+const FILTERS: { id: Filter; label: string }[] = [
+  { id: 'all', label: 'All' },
+  { id: 'reading', label: 'Reading' },
+  { id: 'finished', label: 'Finished' },
+]
+
+const TOAST_MS = 6000
+
 export function Library() {
   const list = useLiveQuery(() => books.list())
-  const [messages, setMessages] = useState<string[]>([])
+  const [query, setQuery] = useState('')
+  const [filter, setFilter] = useState<Filter>('all')
+  const [toasts, setToasts] = useState<string[]>([])
   const [dragging, setDragging] = useState(false)
+  const [pendingRemoval, setPendingRemoval] = useState<Book>()
   const input = useRef<HTMLInputElement>(null)
+
+  useEffect(() => {
+    if (toasts.length === 0) return
+    const timer = setTimeout(() => setToasts([]), TOAST_MS)
+    return () => clearTimeout(timer)
+  }, [toasts])
 
   async function upload(files: FileList | File[]) {
     const notes: string[] = []
@@ -25,7 +48,7 @@ export function Library() {
         )
       }
     }
-    setMessages(notes)
+    setToasts(notes)
   }
 
   function onDrop(event: DragEvent) {
@@ -34,19 +57,52 @@ export function Library() {
     void upload(event.dataTransfer.files)
   }
 
+  async function confirmRemoval() {
+    if (pendingRemoval) await books.remove(pendingRemoval.id)
+    setPendingRemoval(undefined)
+  }
+
+  const all = list ?? []
+  const continueBook = all.find(isReading)
+  const visible = all.filter((b) => matchesFilter(b, filter) && matchesQuery(b, query))
+  const loaded = list !== undefined
+
   return (
-    <main
-      className={`page${dragging ? ' page--dragging' : ''}`}
+    <div
+      className="app"
       onDragOver={(e) => {
         e.preventDefault()
         setDragging(true)
       }}
-      onDragLeave={() => setDragging(false)}
+      onDragLeave={(e) => {
+        if (e.currentTarget === e.target) setDragging(false)
+      }}
       onDrop={onDrop}
     >
-      <header className="library-header">
-        <h1>Library</h1>
-        <button type="button" onClick={() => input.current?.click()}>
+      <nav className="rail" aria-label="Primary">
+        <Link to="/" className="rail__item rail__item--active" aria-label="Library" aria-current="page">
+          <LibraryIcon />
+        </Link>
+        <button type="button" className="rail__item" aria-label="Upload EPUB" onClick={() => input.current?.click()}>
+          <Upload />
+        </button>
+      </nav>
+
+      <div className="content">
+      <header className="topbar">
+        <h1 className="topbar__title">Library</h1>
+        <label className="search">
+          <Search width={16} height={16} />
+          <input
+            type="search"
+            placeholder="Search title or author"
+            aria-label="Search library"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+          />
+        </label>
+        <button type="button" className="button button--primary" onClick={() => input.current?.click()}>
+          <Upload width={16} height={16} />
           Upload EPUB
         </button>
         <input
@@ -63,47 +119,98 @@ export function Library() {
         />
       </header>
 
-      {messages.length > 0 && (
-        <ul className="messages" role="alert">
-          {messages.map((message) => (
-            <li key={message}>{message}</li>
+      <main className="shell">
+        {loaded && all.length === 0 && (
+          <button type="button" className="empty" onClick={() => input.current?.click()}>
+            <span className="empty__title">Drop a Book or Click to begin.</span>
+            <span className="empty__hint">
+              EPUB files only. Your books, progress and highlights stay in this browser.
+            </span>
+          </button>
+        )}
+
+        {continueBook && (
+          <section className="hero" aria-labelledby="continue-heading">
+            <Link to={`/read/${continueBook.id}`} className="hero__cover" tabIndex={-1} aria-hidden="true">
+              <BookCover cover={continueBook.cover} title={continueBook.title} />
+            </Link>
+            <div className="hero__body">
+              <h2 id="continue-heading" className="eyebrow">Continue reading</h2>
+              <p className="hero__title">{continueBook.title}</p>
+              <p className="hero__author">{continueBook.author || 'Unknown author'}</p>
+              <div className="hero__progress">
+                <progress value={continueBook.fraction} max={1} aria-label="Reading progress" />
+                <span>{progressLabel(continueBook)} complete</span>
+              </div>
+              <Link to={`/read/${continueBook.id}`} className="button button--primary hero__cta">
+                Continue reading
+              </Link>
+            </div>
+          </section>
+        )}
+
+        {all.length > 0 && (
+          <section aria-labelledby="library-heading">
+            <div className="section-head">
+              <h2 id="library-heading">
+                Your library <span className="count">{all.length}</span>
+              </h2>
+              <div className="chips" role="group" aria-label="Filter books">
+                {FILTERS.map(({ id, label }) => (
+                  <button
+                    key={id}
+                    type="button"
+                    className="chip"
+                    aria-pressed={filter === id}
+                    onClick={() => setFilter(id)}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {visible.length === 0 ? (
+              <p className="no-results">No books match.</p>
+            ) : (
+              <ul className="grid">
+                {visible.map((book) => (
+                  <BookCard key={book.id} book={book} onRemove={setPendingRemoval} />
+                ))}
+              </ul>
+            )}
+          </section>
+        )}
+      </main>
+      </div>
+
+      {toasts.length > 0 && (
+        <ul className="toasts" role="alert">
+          {toasts.map((message) => (
+            <li key={message} className="toast">
+              {message}
+              <button type="button" aria-label="Dismiss" onClick={() => setToasts([])}>
+                &times;
+              </button>
+            </li>
           ))}
         </ul>
       )}
 
-      {list?.length === 0 && (
-        <p className="empty">Drop an .epub here or use Upload EPUB to add your first book.</p>
-      )}
+      {dragging && <div className="drop-overlay">Drop EPUB files to add them to your library</div>}
 
-      <ul className="grid">
-        {list?.map((book) => (
-          <li key={book.id} className="card">
-            <Link to={`/read/${book.id}`} className="card__link">
-              <BookCover cover={book.cover} title={book.title} />
-              <strong className="card__title">{book.title}</strong>
-              <span className="card__author">{book.author}</span>
-            </Link>
-            <progress value={book.fraction} max={1} aria-label="Reading progress" />
-            <div className="card__footer">
-              <span>
-                {book.finishedAt !== undefined
-                  ? 'Finished'
-                  : `${Math.round(book.fraction * 100)}%`}
-              </span>
-              <button
-                type="button"
-                onClick={() => {
-                  if (confirm(`Delete "${book.title}" and its highlights?`)) {
-                    void books.remove(book.id)
-                  }
-                }}
-              >
-                Delete
-              </button>
-            </div>
-          </li>
-        ))}
-      </ul>
-    </main>
+      <ConfirmDialog
+        open={pendingRemoval !== undefined}
+        title="Delete this book?"
+        confirmLabel="Delete"
+        onConfirm={() => void confirmRemoval()}
+        onCancel={() => setPendingRemoval(undefined)}
+      >
+        <p>
+          <strong>{pendingRemoval?.title}</strong> and all of its highlights will be removed from
+          this browser. This cannot be undone.
+        </p>
+      </ConfirmDialog>
+    </div>
   )
 }

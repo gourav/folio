@@ -1,3 +1,4 @@
+import '@fontsource-variable/inter'
 import '@fontsource-variable/literata'
 import '@fontsource-variable/open-sans'
 import { StrictMode } from 'react'

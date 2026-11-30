@@ -10,7 +10,47 @@ export interface FoliateBook {
   }
   rendition?: { layout?: string }
   sections: unknown[]
+  /** Events fired by the resource loader ('load' and 'data'); EPUB only. */
+  transformTarget?: EventTarget
   getCover?: () => Promise<Blob | null>
+}
+
+export interface RelocateDetail {
+  /** Whole-book progress, 0..1. */
+  fraction: number
+  section: { current: number; total: number }
+  /** Kindle-style locations (1500 characters each). */
+  location: { current: number; next: number; total: number }
+  tocItem?: { label?: string; href?: string }
+  cfi: string
+  range?: Range
+}
+
+export interface SectionContents {
+  index: number
+  doc: Document
+  overlayer?: unknown
+}
+
+export interface FoliateRenderer extends HTMLElement {
+  setStyles(css: string | string[]): void
+  readonly atStart: boolean
+  readonly atEnd: boolean
+  next(): Promise<void>
+  prev(): Promise<void>
+  getContents(): SectionContents[]
+}
+
+export class View extends HTMLElement {
+  book: FoliateBook
+  renderer: FoliateRenderer
+  lastLocation?: RelocateDetail
+  open(book: FoliateBook): Promise<void>
+  init(options: { lastLocation?: string; showTextStart?: boolean }): Promise<void>
+  goTo(target: string | number | { fraction: number }): Promise<unknown>
+  next(): Promise<void>
+  prev(): Promise<void>
+  close(): void
 }
 
 export function makeBook(file: File | Blob): Promise<FoliateBook>

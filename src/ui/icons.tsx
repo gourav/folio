@@ -1,0 +1,75 @@
+import type { ReactNode, SVGProps } from 'react'
+
+function Icon({ children, ...props }: SVGProps<SVGSVGElement> & { children: ReactNode }) {
+  return (
+    <svg
+      width="20"
+      height="20"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      {...props}
+    >
+      {children}
+    </svg>
+  )
+}
+
+export const ChevronLeft = (p: SVGProps<SVGSVGElement>) => (
+  <Icon {...p}>
+    <path d="M15 5l-7 7 7 7" />
+  </Icon>
+)
+
+export const ChevronRight = (p: SVGProps<SVGSVGElement>) => (
+  <Icon {...p}>
+    <path d="M9 5l7 7-7 7" />
+  </Icon>
+)
+
+export const Upload = (p: SVGProps<SVGSVGElement>) => (
+  <Icon {...p}>
+    <path d="M12 16V4m0 0L7 9m5-5l5 5M5 20h14" />
+  </Icon>
+)
+
+export const Trash = (p: SVGProps<SVGSVGElement>) => (
+  <Icon {...p}>
+    <path d="M4 7h16M10 11v6m4-6v6M6 7l1 13h10l1-13M9 7V4h6v3" />
+  </Icon>
+)
+
+export const TextSize = (p: SVGProps<SVGSVGElement>) => (
+  <Icon {...p}>
+    <path d="M3 19l5-13 5 13M5 14h6M15 19l3-8 3 8M16 16.5h4" />
+  </Icon>
+)
+
+export const Library = (p: SVGProps<SVGSVGElement>) => (
+  <Icon {...p}>
+    <path d="M4 4h4v16H4zM10 4h4v16h-4zM16.5 5.5l3.6-1 3 14.5-3.6 1z" />
+  </Icon>
+)
+
+export const Search = (p: SVGProps<SVGSVGElement>) => (
+  <Icon {...p}>
+    <circle cx="11" cy="11" r="6.5" />
+    <path d="M16 16l4.5 4.5" />
+  </Icon>
+)
+
+export const Check = (p: SVGProps<SVGSVGElement>) => (
+  <Icon {...p}>
+    <path d="M5 12.5l4.5 4.5L19 7.5" />
+  </Icon>
+)
+
+export const Close = (p: SVGProps<SVGSVGElement>) => (
+  <Icon {...p}>
+    <path d="M6 6l12 12M18 6L6 18" />
+  </Icon>
+)
