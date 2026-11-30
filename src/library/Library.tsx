@@ -1,19 +1,32 @@
 import { useLiveQuery } from 'dexie-react-hooks'
-import { useEffect, useRef, useState, type DragEvent } from 'react'
+import { useEffect, useMemo, useRef, useState, type DragEvent } from 'react'
 import { Link } from 'react-router-dom'
-import { BookRepository } from '../db/repositories'
+import { BookRepository, HighlightRepository, ReadingDayRepository } from '../db/repositories'
 import type { Book } from '../db/types'
 import { importEpub, ImportError } from '../lib/importBook'
 import { Brand } from '../ui/Brand'
 import { Search, Upload } from '../ui/icons'
+import { ThemeToggle } from '../ui/ThemeToggle'
 import { useDocumentTitle } from '../ui/useDocumentTitle'
+import { buildActivity } from './activity'
 import { BookCard } from './BookCard'
 import { BookCover } from './BookCover'
 import { ConfirmDialog } from './ConfirmDialog'
-import { isReading, matchesFilter, matchesQuery, progressLabel, type Filter } from './progress'
+import { Heatmap } from './Heatmap'
+import {
+  isFinished,
+  isReading,
+  matchesFilter,
+  matchesQuery,
+  progressLabel,
+  type Filter,
+} from './progress'
+import { StatTile } from './StatTile'
 import './library.css'
 
 const books = new BookRepository()
+const highlights = new HighlightRepository()
+const readingDays = new ReadingDayRepository()
 
 const FILTERS: { id: Filter; label: string }[] = [
   { id: 'all', label: 'All' },
@@ -26,10 +39,13 @@ const TOAST_MS = 6000
 export function Library() {
   useDocumentTitle()
   const list = useLiveQuery(() => books.list())
+  const allHighlights = useLiveQuery(() => highlights.all())
+  const days = useLiveQuery(() => readingDays.all())
   const [query, setQuery] = useState('')
   const [filter, setFilter] = useState<Filter>('all')
   const [toasts, setToasts] = useState<string[]>([])
   const [dragging, setDragging] = useState(false)
+  const [today] = useState(() => new Date())
   const [pendingRemoval, setPendingRemoval] = useState<Book>()
   const input = useRef<HTMLInputElement>(null)
 
@@ -69,6 +85,10 @@ export function Library() {
   const continueBook = all.find(isReading)
   const visible = all.filter((b) => matchesFilter(b, filter) && matchesQuery(b, query))
   const loaded = list !== undefined
+  const activity = useMemo(
+    () => buildActivity(days ?? [], allHighlights ?? [], today),
+    [days, allHighlights, today],
+  )
 
   return (
     <div
@@ -96,6 +116,7 @@ export function Library() {
               onChange={(e) => setQuery(e.target.value)}
             />
           </label>
+          <ThemeToggle />
           <button
             type="button"
             className="icon-action icon-action--primary"
@@ -157,6 +178,18 @@ export function Library() {
               </Link>
             </div>
           </section>
+        )}
+
+        {all.length > 0 && (
+          <>
+            <section className="stats" aria-label="Your reading at a glance">
+              <StatTile value={all.length} label="Books" />
+              <StatTile value={all.filter(isReading).length} label="Reading now" />
+              <StatTile value={all.filter(isFinished).length} label="Finished" />
+              <StatTile value={allHighlights?.length ?? 0} label="Highlights" hint="saved in this browser" />
+            </section>
+            <Heatmap activity={activity} />
+          </>
         )}
 
         {all.length > 0 && (
