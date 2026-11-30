@@ -130,21 +130,26 @@ h2 { font-size: 1.25em; }
 
 a, a * { font-weight: 700; }
 
+/* Blockquote as in the user's Mahesh reader: padded box, 8px green left border,
+   and a large quote mark floating in the top-left corner (it takes no space). */
 blockquote {
   position: relative;
   margin: 1.2em 0;
-  padding: 1em 1em 1em 1.4em;
+  padding: 1rem;
   border-left: 8px solid ${BLOCKQUOTE_ACCENT};
-  border-radius: 8px;
+  border-radius: 0.5rem;
   background: color-mix(in srgb, ${theme.fg} 7%, ${theme.bg});
 }
 blockquote::before {
   content: '\\201C';
-  display: block;
-  height: 0.6em;
+  position: absolute;
+  top: -10px;
+  left: 10px;
   color: ${QUOTE_MARK};
-  font-size: 3em;
-  line-height: 0.9;
+  font-family: Arial, 'Liberation Sans', sans-serif;
+  font-size: 4em;
+  line-height: 1;
+  text-indent: 0;
 }
 ul, ol { margin: 0.8em 0; padding-left: 2em; }
 li { text-indent: 0; }
