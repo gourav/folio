@@ -1,0 +1,116 @@
+import Dexie from 'dexie'
+import { db as defaultDb, type FolioDb } from './db'
+import type { Book, Highlight, Settings } from './types'
+
+export const DEFAULT_SETTINGS: Settings = {
+  id: 'app',
+  themeId: 'white',
+  fontId: 'serif',
+  sizeStep: 3,
+  columns: 2,
+}
+
+/** A book is "finished" once progress reaches the last page. */
+const FINISHED_FRACTION = 1
+
+export class BookRepository {
+  #db: FolioDb
+
+  constructor(db: FolioDb = defaultDb) {
+    this.#db = db
+  }
+
+  /** Adds the book unless one with the same id exists. Returns the stored book. */
+  async add(book: Book): Promise<{ book: Book; duplicate: boolean }> {
+    const existing = await this.#db.books.get(book.id)
+    if (existing) return { book: existing, duplicate: true }
+    await this.#db.books.add(book)
+    return { book, duplicate: false }
+  }
+
+  get(id: string): Promise<Book | undefined> {
+    return this.#db.books.get(id)
+  }
+
+  /** Most recently opened first; never-opened books by date added. */
+  async list(): Promise<Book[]> {
+    const books = await this.#db.books.toArray()
+    return books.sort(
+      (a, b) =>
+        (b.lastOpenedAt ?? b.addedAt) - (a.lastOpenedAt ?? a.addedAt),
+    )
+  }
+
+  async markOpened(id: string, now = Date.now()): Promise<void> {
+    await this.#db.books.update(id, { lastOpenedAt: now })
+  }
+
+  /** Saves position; sets finishedAt the first time progress reaches the end. */
+  async saveProgress(
+    id: string,
+    cfi: string,
+    fraction: number,
+    now = Date.now(),
+  ): Promise<void> {
+    await this.#db.transaction('rw', this.#db.books, async () => {
+      const book = await this.#db.books.get(id)
+      if (!book) return
+      const changes: Partial<Book> = { lastCfi: cfi, fraction }
+      if (fraction >= FINISHED_FRACTION && book.finishedAt === undefined) {
+        changes.finishedAt = now
+      }
+      await this.#db.books.update(id, changes)
+    })
+  }
+
+  /** Deletes the book and all of its highlights. */
+  async remove(id: string): Promise<void> {
+    await this.#db.transaction('rw', this.#db.books, this.#db.highlights, async () => {
+      await this.#db.highlights.where('bookId').equals(id).delete()
+      await this.#db.books.delete(id)
+    })
+  }
+}
+
+export class HighlightRepository {
+  #db: FolioDb
+
+  constructor(db: FolioDb = defaultDb) {
+    this.#db = db
+  }
+
+  async add(highlight: Highlight): Promise<void> {
+    await this.#db.highlights.add(highlight)
+  }
+
+  /** Oldest first. */
+  listByBook(bookId: string): Promise<Highlight[]> {
+    return this.#db.highlights
+      .where('[bookId+createdAt]')
+      .between([bookId, Dexie.minKey], [bookId, Dexie.maxKey])
+      .toArray()
+  }
+
+  async remove(id: string): Promise<void> {
+    await this.#db.highlights.delete(id)
+  }
+}
+
+export class SettingsRepository {
+  #db: FolioDb
+
+  constructor(db: FolioDb = defaultDb) {
+    this.#db = db
+  }
+
+  async get(): Promise<Settings> {
+    const stored = await this.#db.settings.get('app')
+    return { ...DEFAULT_SETTINGS, ...stored }
+  }
+
+  async update(changes: Partial<Omit<Settings, 'id'>>): Promise<Settings> {
+    const next = { ...(await this.get()), ...changes }
+    await this.#db.settings.put(next)
+    return next
+  }
+}

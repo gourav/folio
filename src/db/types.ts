@@ -1,0 +1,35 @@
+export interface Book {
+  /** SHA-256 hex of the epub file; identical uploads share an id. */
+  id: string
+  title: string
+  author: string
+  cover?: Blob
+  file: Blob
+  addedAt: number
+  lastOpenedAt?: number
+  lastCfi?: string
+  /** Reading progress, 0..1. */
+  fraction: number
+  finishedAt?: number
+}
+
+export interface Highlight {
+  id: string
+  bookId: string
+  cfi: string
+  text: string
+  sectionLabel: string
+  createdAt: number
+}
+
+export type ThemeId = 'white' | 'green' | 'sepia' | 'black'
+export type FontId = 'serif' | 'sans'
+
+export interface Settings {
+  /** Always 'app': there is a single settings record. */
+  id: 'app'
+  themeId: ThemeId
+  fontId: FontId
+  sizeStep: number
+  columns: 1 | 2
+}
