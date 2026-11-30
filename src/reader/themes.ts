@@ -73,10 +73,6 @@ export function clampSizeStep(step: number): number {
   return Math.min(SIZE_STEPS.length - 1, Math.max(0, Math.round(step)))
 }
 
-/** Tailwind green-400 and the quote-mark green from the user's Mahesh reader. */
-const BLOCKQUOTE_ACCENT = '#4ade80'
-const QUOTE_MARK = '#78c0a8'
-
 /**
  * The one stylesheet injected into every section. Publisher CSS is removed
  * before this applies (see sanitize.ts), so these rules only have to supply
@@ -130,26 +126,21 @@ h2 { font-size: 1.25em; }
 
 a, a * { font-weight: 700; }
 
-/* Blockquote as in the user's Mahesh reader: padded box, 8px green left border,
-   and a large quote mark floating in the top-left corner (it takes no space). */
+/* Blockquote: no box, just a slim rule in a muted tint of the page's own text
+   color (so it suits every theme), italic text and a quiet citation line. */
 blockquote {
-  position: relative;
-  margin: 1.2em 0;
-  padding: 1rem;
-  border-left: 8px solid ${BLOCKQUOTE_ACCENT};
-  border-radius: 0.5rem;
-  background: color-mix(in srgb, ${theme.fg} 7%, ${theme.bg});
+  margin: 1.4em 0;
+  padding: 0.1em 0 0.1em 1.2em;
+  border-left: 2px solid color-mix(in srgb, ${theme.fg} 35%, transparent);
+  font-style: italic;
 }
-blockquote::before {
-  content: '\\201C';
-  position: absolute;
-  top: -10px;
-  left: 10px;
-  color: ${QUOTE_MARK};
-  font-family: Arial, 'Liberation Sans', sans-serif;
-  font-size: 4em;
-  line-height: 1;
-  text-indent: 0;
+blockquote p { text-indent: 0; }
+blockquote cite, blockquote footer {
+  display: block;
+  margin-top: 0.6em;
+  font-size: 0.85em;
+  font-style: normal;
+  opacity: 0.75;
 }
 ul, ol { margin: 0.8em 0; padding-left: 2em; }
 li { text-indent: 0; }

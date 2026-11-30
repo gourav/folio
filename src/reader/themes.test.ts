@@ -24,12 +24,19 @@ describe('buildReaderCss', () => {
     expect(css).toContain('p { margin: 1.25em 0 0;')
   })
 
-  it('styles blockquotes like the Mahesh reader: green left border and a floating quote mark', () => {
+  it('styles blockquotes as an italic passage with a slim rule in a tint of the text color', () => {
+    const css = buildReaderCss({ themeId: 'sepia', fontId: 'bitter', sizeStep: 3, ...TYPOGRAPHY })
+
+    expect(css).toContain(`border-left: 2px solid color-mix(in srgb, ${THEMES.sepia.fg} 35%, transparent)`)
+    expect(css).toMatch(/blockquote \{[^}]*font-style: italic/s)
+  })
+
+  it('draws blockquotes without a box, colored border or quote-mark decoration', () => {
     const css = buildReaderCss({ themeId: 'white', fontId: 'bitter', sizeStep: 3, ...TYPOGRAPHY })
 
-    expect(css).toContain('border-left: 8px solid #4ade80')
-    expect(css).toContain('padding: 1rem')
-    expect(css).toMatch(/blockquote::before \{[^}]*position: absolute;[^}]*color: #78c0a8;[^}]*font-size: 4em/s)
+    expect(css).not.toContain('blockquote::before')
+    expect(css).not.toContain('#4ade80')
+    expect(css).not.toMatch(/blockquote \{[^}]*background/s)
   })
 
   it('clamps an out-of-range size step', () => {
