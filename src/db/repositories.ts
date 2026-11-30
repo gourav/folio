@@ -1,7 +1,8 @@
 import Dexie from 'dexie'
 import { slugify, uniqueSlug } from '../lib/slug'
 import { db as defaultDb, type FolioDb } from './db'
-import type { Book, Highlight, Settings, Typography } from './types'
+import { localDay } from '../lib/day'
+import type { Book, Highlight, ReadingDay, Settings, Typography } from './types'
 
 export const DEFAULT_SETTINGS: Settings = {
   id: 'app',
@@ -69,9 +70,15 @@ export class BookRepository {
     fraction: number,
     now = Date.now(),
   ): Promise<void> {
-    await this.#db.transaction('rw', this.#db.books, async () => {
+    await this.#db.transaction('rw', this.#db.books, this.#db.readingDays, async () => {
       const book = await this.#db.books.get(id)
       if (!book) return
+      if (book.lastCfi !== undefined && book.lastCfi !== cfi) {
+        // A real page turn (not just reopening the book) counts as reading that day.
+        const day = localDay(now)
+        const row = await this.#db.readingDays.get(day)
+        await this.#db.readingDays.put({ day, turns: (row?.turns ?? 0) + 1 })
+      }
       const changes: Partial<Book> = { lastCfi: cfi, fraction }
       if (fraction >= FINISHED_FRACTION && book.finishedAt === undefined) {
         changes.finishedAt = now
@@ -105,6 +112,10 @@ export class HighlightRepository {
     await this.#db.highlights.add(highlight)
   }
 
+  all(): Promise<Highlight[]> {
+    return this.#db.highlights.toArray()
+  }
+
   /** Oldest first. */
   listByBook(bookId: string): Promise<Highlight[]> {
     return this.#db.highlights
@@ -123,6 +134,18 @@ export class HighlightRepository {
       await this.#db.highlights.bulkDelete(removeIds)
       await this.#db.highlights.add(highlight)
     })
+  }
+}
+
+export class ReadingDayRepository {
+  #db: FolioDb
+
+  constructor(db: FolioDb = defaultDb) {
+    this.#db = db
+  }
+
+  all(): Promise<ReadingDay[]> {
+    return this.#db.readingDays.toArray()
   }
 }
 

@@ -34,6 +34,13 @@ export interface Highlight {
   createdAt: number
 }
 
+/** One day of reading on this device; `day` is the local date, `YYYY-MM-DD`. */
+export interface ReadingDay {
+  day: string
+  /** Page turns recorded that day (progress saves that moved the position). */
+  turns: number
+}
+
 export type ThemeId = 'white' | 'green' | 'sepia' | 'black'
 export type FontId = 'bitter' | 'serif' | 'sans'
 

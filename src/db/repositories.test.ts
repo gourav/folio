@@ -52,6 +52,18 @@ describe('BookRepository', () => {
   })
 
   describe('saveProgress', () => {
+    it('records a reading day for each page turn but not for the first save or a repeat', async () => {
+      await books.add(aBook({ id: 'a' }))
+      const noon = new Date(2026, 10, 30, 12).getTime()
+
+      await books.saveProgress('a', 'cfi-1', 0.1, noon)
+      await books.saveProgress('a', 'cfi-1', 0.1, noon)
+      await books.saveProgress('a', 'cfi-2', 0.2, noon)
+      await books.saveProgress('a', 'cfi-3', 0.3, noon)
+
+      expect(await db.readingDays.toArray()).toEqual([{ day: '2026-11-30', turns: 2 }])
+    })
+
     it('saves position and fraction', async () => {
       await books.add(aBook({ id: 'a' }))
 

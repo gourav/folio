@@ -1,11 +1,12 @@
 import Dexie, { type EntityTable } from 'dexie'
 import { slugify, uniqueSlug } from '../lib/slug'
-import type { Book, Highlight, Settings } from './types'
+import type { Book, Highlight, ReadingDay, Settings } from './types'
 
 export type FolioDb = Dexie & {
   books: EntityTable<Book, 'id'>
   highlights: EntityTable<Highlight, 'id'>
   settings: EntityTable<Settings, 'id'>
+  readingDays: EntityTable<ReadingDay, 'day'>
 }
 
 export function createDb(name = 'folio'): FolioDb {
@@ -32,6 +33,13 @@ export function createDb(name = 'folio'): FolioDb {
         await tx.table('books').update(book.id, { slug })
       }
     })
+  // v3: one row per day with reading activity, for the dashboard heatmap.
+  db.version(3).stores({
+    books: 'id, &slug, lastOpenedAt, addedAt',
+    highlights: 'id, bookId, [bookId+createdAt]',
+    settings: 'id',
+    readingDays: 'day',
+  })
   return db
 }
 
