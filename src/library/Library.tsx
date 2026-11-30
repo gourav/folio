@@ -6,6 +6,7 @@ import type { Book } from '../db/types'
 import { importEpub, ImportError } from '../lib/importBook'
 import { Brand } from '../ui/Brand'
 import { Search, Upload } from '../ui/icons'
+import { SiteNav } from '../ui/SiteNav'
 import { ThemeToggle } from '../ui/ThemeToggle'
 import { useDocumentTitle } from '../ui/useDocumentTitle'
 import { buildActivity } from './activity'
@@ -104,6 +105,7 @@ export function Library() {
     >
       <header className="topbar">
         <Brand label="Folio home" size="large" />
+        <SiteNav />
         <span className="topbar__spacer" />
         <div className="topbar__actions">
           <label className="search">
@@ -187,7 +189,12 @@ export function Library() {
               <StatTile value={all.length} label="Books" />
               <StatTile value={all.filter(isReading).length} label="Reading now" />
               <StatTile value={all.filter(isFinished).length} label="Finished" />
-              <StatTile value={allHighlights?.length ?? 0} label="Highlights" hint="saved in this browser" />
+              <StatTile
+                value={allHighlights?.length ?? 0}
+                label="Highlights"
+                hint="see them all"
+                to="/quotes"
+              />
             </section>
             <Heatmap activity={activity} />
           </>

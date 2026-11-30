@@ -1,6 +1,6 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react'
-import { Link, useParams } from 'react-router-dom'
+import { Link, useParams, useSearchParams } from 'react-router-dom'
 import {
   BookRepository,
   DEFAULT_SETTINGS,
@@ -52,6 +52,9 @@ interface Start {
 
 export function ReaderPage() {
   const { slug = '' } = useParams()
+  const [params, setParams] = useSearchParams()
+  /** Where the Quotes page asked to open; read once so later page turns are not overridden. */
+  const [jumpCfi] = useState(() => params.get('cfi') ?? undefined)
   const [book, setBook] = useState<Book | null | undefined>(undefined)
   const [settings, setSettings] = useState<Settings>()
   const [typography, setTypography] = useState<Typography>(DEFAULT_TYPOGRAPHY)
@@ -138,7 +141,7 @@ export function ReaderPage() {
     if (import.meta.env.DEV) (window as unknown as { __folio?: FoliateReader }).__folio = instance
     void books.markOpened(book.id)
     instance
-      .open(book.file, book.lastCfi, { ...start.settings, ...start.typography })
+      .open(book.file, jumpCfi ?? book.lastCfi, { ...start.settings, ...start.typography })
       .then(() => {
         setToc(instance.toc)
         setReady(true)
@@ -154,7 +157,12 @@ export function ReaderPage() {
       reader.current = null
       setReady(false)
     }
-  }, [book, start, flushSave, movePointer])
+  }, [book, start, jumpCfi, flushSave, movePointer])
+
+  // Drop the one-time jump from the address so a reload resumes where you left off.
+  useEffect(() => {
+    if (ready && params.has('cfi')) setParams({}, { replace: true })
+  }, [ready, params, setParams])
 
   // Keep the drawn highlights in step with the database.
   useEffect(() => {

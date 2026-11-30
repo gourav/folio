@@ -578,6 +578,30 @@ progress::-moz-progress-bar {
 }
 
 
+/* Main navigation */
+.site-nav {
+  display: flex;
+  gap: 4px;
+}
+
+.site-nav__link {
+  padding: 7px 16px;
+  border-radius: 999px;
+  color: var(--ink-2);
+  font-size: 0.9rem;
+  font-weight: 500;
+  text-decoration: none;
+}
+
+.site-nav__link:hover {
+  background: var(--accent-soft);
+}
+
+.site-nav__link[aria-current='page'] {
+  background: var(--ink);
+  color: var(--paper);
+}
+
 /* Stat tiles */
 .stats {
   display: grid;
@@ -586,10 +610,18 @@ progress::-moz-progress-bar {
 }
 
 .stat {
+  display: block;
   padding: 20px 22px;
+  color: inherit;
+  text-decoration: none;
   border: 1px solid var(--rule);
   border-radius: 18px;
   background: var(--surface);
+}
+
+a.stat:hover,
+a.stat:focus-visible {
+  border-color: var(--rule-strong);
 }
 
 .stat__value {
