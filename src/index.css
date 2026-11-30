@@ -142,8 +142,8 @@ input {
   width: 1em;
   height: 1em;
   background: currentColor;
-  -webkit-mask: url('./assets/mahesh.svg') center / contain no-repeat;
-  mask: url('./assets/mahesh.svg') center / contain no-repeat;
+  -webkit-mask: url('./assets/folio-logo.svg') center / contain no-repeat;
+  mask: url('./assets/folio-logo.svg') center / contain no-repeat;
 }
 
 .count {
@@ -174,12 +174,12 @@ input {
 }
 
 .brand--large {
-  gap: 16px;
+  gap: 12px;
 }
 
 .brand--large .logo-mark {
-  width: 64px;
-  height: 64px;
+  width: 48px;
+  height: 48px;
 }
 
 .brand--large .brand__name {
@@ -187,12 +187,12 @@ input {
 }
 
 .brand--compact {
-  gap: 10px;
+  gap: 9px;
 }
 
 .brand--compact .logo-mark {
-  width: 46px;
-  height: 46px;
+  width: 40px;
+  height: 40px;
 }
 
 .brand--compact .brand__name {

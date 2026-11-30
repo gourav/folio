@@ -15,8 +15,9 @@ test('the top bar has a legible logo on the left and icon actions on the right',
   const upload = (await page.getByRole('button', { name: 'Upload EPUB' }).first().boundingBox())!
   const viewport = page.viewportSize()!
 
-  expect(logo.width).toBeGreaterThanOrEqual(56)
-  expect(logo.height).toBeGreaterThanOrEqual(56)
+  // The mark is a simple glyph, so it stays legible well below the old detailed face's size.
+  expect(logo.width).toBeGreaterThanOrEqual(44)
+  expect(logo.height).toBeGreaterThanOrEqual(44)
   expect(logo.x).toBeLessThan(80)
   expect(upload.x).toBeGreaterThan(logo.x + logo.width)
   expect(upload.x + upload.width).toBeGreaterThan(viewport.width - 80)

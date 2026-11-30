@@ -25,4 +25,4 @@ npm run build
 ```
 
 Fonts: Bitter (from the author's earlier Mahesh project), Literata and Open Sans for the
-reader; Inter for the interface. The logo is from the Mahesh project.
+reader; Inter for the interface. The logo is an "F" on a folded page, in `src/assets/folio-logo.svg`.
