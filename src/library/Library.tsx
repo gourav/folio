@@ -147,6 +147,7 @@ export function Library() {
             <div className="empty__mark" aria-hidden="true">
               <span className="logo-mark" />
             </div>
+            <p className="eyebrow">Welcome to Folio</p>
             <h1>Your shelf is empty</h1>
             <p>
               Add an EPUB to start reading. Your books, reading progress and highlights stay
