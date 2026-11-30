@@ -39,6 +39,28 @@ describe('buildReaderCss', () => {
     expect(css).not.toMatch(/blockquote \{[^}]*background/s)
   })
 
+  it('keeps the book\'s own heading capitalization, link weight and image look', () => {
+    const css = buildReaderCss({ themeId: 'white', fontId: 'bitter', sizeStep: 3, ...TYPOGRAPHY })
+
+    expect(css).not.toContain('text-transform')
+    expect(css).not.toContain('drop-shadow')
+    expect(css).not.toMatch(/\ba(, a \*)? \{[^}]*font-weight/)
+  })
+
+  it('only turns stand-alone images into blocks, so inline images stay in their sentence', () => {
+    const css = buildReaderCss({ themeId: 'white', fontId: 'bitter', sizeStep: 3, ...TYPOGRAPHY })
+
+    expect(css).not.toMatch(/\nimg \{[^}]*display: block/)
+    expect(css).toContain('figure img, p > img:only-child, div > img:only-child { display: block;')
+  })
+
+  it('keeps tables, figures and quotes whole, but lets long code and lists flow', () => {
+    const css = buildReaderCss({ themeId: 'white', fontId: 'bitter', sizeStep: 3, ...TYPOGRAPHY })
+
+    expect(css).toContain('table, figure, blockquote { break-inside: avoid; }')
+    expect(css).not.toMatch(/\b(pre|li)\b[^{}]*\{[^}]*break-inside/)
+  })
+
   it('clamps an out-of-range size step', () => {
     const css = buildReaderCss({ themeId: 'white', fontId: 'serif', sizeStep: 99, ...TYPOGRAPHY })
 

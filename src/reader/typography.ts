@@ -1,7 +1,7 @@
 import type { Book, Typography } from '../db/types'
 
-/** Defaults come from the user's Mahesh reader: leading-8 on 1rem text, mt-2 paragraphs. */
-export const DEFAULT_TYPOGRAPHY: Typography = { lineHeight: 2, paragraphSpacing: 0.5 }
+/** Comfortable book leading, and paragraphs separated by their indent alone. */
+export const DEFAULT_TYPOGRAPHY: Typography = { lineHeight: 1.6, paragraphSpacing: 0 }
 
 export const LINE_HEIGHT_STEPS = [1.2, 1.4, 1.5, 1.6, 1.8, 2, 2.2, 2.4]
 export const PARAGRAPH_SPACING_STEPS = [0, 0.25, 0.5, 0.75, 1, 1.5, 2]

@@ -106,22 +106,22 @@ test('a book in progress appears under Continue reading', async ({ page }) => {
 
 test('line height and paragraph spacing are remembered per book', async ({ page }) => {
   const defaults = await sectionStyles(page)
-  expect(defaults.pLineHeight).toBe('40px') // 2 x 20px
-  expect(defaults.pMarginTop).toBe('10px') // 0.5em
+  expect(defaults.pLineHeight).toBe('32px') // 1.6 x 20px
+  expect(defaults.pMarginTop).toBe('0px') // paragraphs are separated by their indent
 
   await page.getByRole('button', { name: 'Reader settings' }).click()
   await page.getByRole('button', { name: 'Increase line height' }).click()
   await page.getByRole('button', { name: 'Increase paragraph spacing' }).click()
 
   const changed = await sectionStyles(page)
-  expect(changed.pLineHeight).toBe('44px') // 2.2 x 20px
-  expect(changed.pMarginTop).toBe('15px') // 0.75em
+  expect(changed.pLineHeight).toBe('36px') // 1.8 x 20px
+  expect(changed.pMarginTop).toBe('5px') // 0.25em
 
   await page.reload()
   await expect(status(page)).toContainText('Page 1 of')
   const reloaded = await sectionStyles(page)
-  expect(reloaded.pLineHeight).toBe('44px')
-  expect(reloaded.pMarginTop).toBe('15px')
+  expect(reloaded.pLineHeight).toBe('36px')
+  expect(reloaded.pMarginTop).toBe('5px')
 
   // Another book is unaffected.
   await page.getByRole('link', { name: 'Back to library' }).click()
@@ -129,7 +129,7 @@ test('line height and paragraph spacing are remembered per book', async ({ page 
   await page.getByRole('link', { name: 'Read Sample Book' }).click()
   await expect(status(page)).toContainText('Page 1 of')
   const other = await sectionStyles(page)
-  expect(other.pLineHeight).toBe('40px')
+  expect(other.pLineHeight).toBe('32px')
 
   // Resetting restores the defaults for the first book only.
   await page.getByRole('link', { name: 'Back to library' }).click()
@@ -138,8 +138,8 @@ test('line height and paragraph spacing are remembered per book', async ({ page 
   await page.getByRole('button', { name: 'Reader settings' }).click()
   await page.getByRole('button', { name: 'Reset to defaults' }).click()
   const reset = await sectionStyles(page)
-  expect(reset.pLineHeight).toBe('40px')
-  expect(reset.pMarginTop).toBe('10px')
+  expect(reset.pLineHeight).toBe('32px')
+  expect(reset.pMarginTop).toBe('0px')
 })
 
 test('selecting text offers to highlight it, and highlights persist', async ({ page }) => {

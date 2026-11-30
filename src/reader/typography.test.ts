@@ -8,6 +8,15 @@ import {
   stepFrom,
 } from './typography'
 
+describe('DEFAULT_TYPOGRAPHY', () => {
+  it('is a comfortable reading default that the per-book steps can reach', () => {
+    expect(LINE_HEIGHT_STEPS).toContain(DEFAULT_TYPOGRAPHY.lineHeight)
+    expect(PARAGRAPH_SPACING_STEPS).toContain(DEFAULT_TYPOGRAPHY.paragraphSpacing)
+    expect(DEFAULT_TYPOGRAPHY.lineHeight).toBeGreaterThanOrEqual(1.4)
+    expect(DEFAULT_TYPOGRAPHY.lineHeight).toBeLessThanOrEqual(1.8)
+  })
+})
+
 describe('resolveTypography', () => {
   it('uses the defaults for a book without overrides', () => {
     expect(resolveTypography({})).toEqual(DEFAULT_TYPOGRAPHY)

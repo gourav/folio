@@ -106,25 +106,29 @@ body :not(pre):not(code):not(kbd):not(samp):not(tt) { font-family: inherit; }
 a, a * { color: ${theme.link} !important; }
 ::selection { background: color-mix(in srgb, ${theme.highlight.color} ${Math.round(theme.highlight.opacity * 100)}%, transparent); }
 
-/* Prose preset from the user's Mahesh reader: indented paragraphs with a small top gap. */
-p { margin: ${settings.paragraphSpacing}em 0 0; text-indent: 2em; }
-h1 + p, h2 + p, h3 + p, h4 + p, h5 + p, h6 + p,
-blockquote > p:first-child, li > p, td > p, th > p, figcaption > p { text-indent: 0; }
+/* Classic book typesetting: indented paragraphs, no gap between them by default
+   (both adjustable per book), and no indent after a heading, rule or block. */
+p { margin: ${settings.paragraphSpacing}em 0 0; text-indent: 1.5em; }
+h1 + p, h2 + p, h3 + p, h4 + p, h5 + p, h6 + p, hr + p, figure + p, blockquote + p,
+ul + p, ol + p, pre + p, table + p,
+p:first-child, blockquote p, li > p, td > p, th > p, figcaption > p { text-indent: 0; }
 
 h1, h2, h3, h4, h5, h6 {
-  font-size: 1em;
   font-weight: 700;
-  line-height: 1.3;
+  line-height: 1.25;
   text-align: left;
   text-indent: 0;
-  text-transform: capitalize;
-  margin: 1.4em 0 0.6em;
+  margin: 1.8em 0 0.7em;
   break-after: avoid;
 }
-h1 { font-size: 1.5em; }
-h2 { font-size: 1.25em; }
+h1 { font-size: 1.7em; }
+h2 { font-size: 1.4em; }
+h3 { font-size: 1.2em; }
+h4 { font-size: 1.05em; }
+h5, h6 { font-size: 1em; }
+h1:first-child, h2:first-child, h3:first-child { margin-top: 0; }
 
-a, a * { font-weight: 700; }
+a { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 0.18em; }
 
 /* Blockquote: no box, just a slim rule in a muted tint of the page's own text
    color (so it suits every theme), italic text and a quiet citation line. */
@@ -134,7 +138,6 @@ blockquote {
   border-left: 2px solid color-mix(in srgb, ${theme.fg} 35%, transparent);
   font-style: italic;
 }
-blockquote p { text-indent: 0; }
 blockquote cite, blockquote footer {
   display: block;
   margin-top: 0.6em;
@@ -142,19 +145,37 @@ blockquote cite, blockquote footer {
   font-style: normal;
   opacity: 0.75;
 }
-ul, ol { margin: 0.8em 0; padding-left: 2em; }
-li { text-indent: 0; }
-hr { border: 0; border-top: 1px solid currentColor; opacity: 0.3; margin: 1.5em 0; }
+
+ul, ol { margin: 0.9em 0; padding-left: 1.8em; }
+li { margin: 0.25em 0; text-indent: 0; }
+hr { width: 3rem; margin: 2em auto; border: 0; border-top: 1px solid currentColor; opacity: 0.35; }
 
 img, svg, video { max-width: 100%; height: auto; }
-img { display: block; margin: 1em auto; filter: drop-shadow(0 4px 3px rgb(0 0 0 / 0.2)); }
-figure { margin: 1em 0; text-align: center; }
-figcaption { font-size: 0.875em; opacity: 0.7; text-align: center; text-indent: 0; }
+/* Only stand-alone images become blocks; inline images stay in their sentence. */
+figure img, p > img:only-child, div > img:only-child { display: block; margin: 1em auto; }
+figure { margin: 1.2em 0; text-align: center; }
+figcaption { margin-top: 0.5em; font-size: 0.85em; opacity: 0.75; text-align: center; text-indent: 0; }
 
 pre, code, kbd, samp, tt { font-family: ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace; font-size: 0.85em; }
-pre { white-space: pre-wrap; text-align: left; margin: 1em 0; line-height: 1.5; text-indent: 0; }
+code { padding: 0.1em 0.3em; border-radius: 4px; background: color-mix(in srgb, ${theme.fg} 9%, transparent); }
+pre {
+  margin: 1.1em 0;
+  padding: 0.8em 1em;
+  border-radius: 6px;
+  background: color-mix(in srgb, ${theme.fg} 7%, transparent);
+  line-height: 1.5;
+  text-align: left;
+  text-indent: 0;
+  white-space: pre-wrap;
+}
+pre code { padding: 0; background: none; }
 
-table { border-collapse: collapse; max-width: 100%; margin: 1em 0; }
-th, td { border: 1px solid currentColor; padding: 0.3em 0.6em; text-align: left; text-indent: 0; }
+table { border-collapse: collapse; max-width: 100%; margin: 1.1em 0; }
+th, td { padding: 0.4em 0.7em; border-bottom: 1px solid color-mix(in srgb, ${theme.fg} 25%, transparent); text-align: left; text-indent: 0; }
+th { font-weight: 700; }
+
+/* Keep these in one piece when they fit. Code and list items may still split: a half-empty
+   column reads worse than a code block continuing on the next one. */
+table, figure, blockquote { break-inside: avoid; }
 `
 }
