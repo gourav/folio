@@ -135,7 +135,10 @@ export function ReaderPage() {
       onHighlightClick: setClicked,
       onPointerY: movePointer,
       // The settings popup closes when the book text is pressed; side panels stay open.
-      onPageClick: () => setPanel((current) => (current === 'settings' ? null : current)),
+      onPageClick: () => {
+        setClicked(null)
+        setPanel((current) => (current === 'settings' ? null : current))
+      },
     })
     reader.current = instance
     if (import.meta.env.DEV) (window as unknown as { __folio?: FoliateReader }).__folio = instance
@@ -219,6 +222,21 @@ export function ReaderPage() {
     document.addEventListener('pointerdown', onPointerDown)
     return () => document.removeEventListener('pointerdown', onPointerDown)
   }, [panel])
+
+  // The selection and highlight popovers close on any press outside them. Presses inside
+  // the book are handled by the reader; this covers the rest of the page.
+  const popoverOpen = selection !== null || clicked !== null
+  useEffect(() => {
+    if (!popoverOpen) return
+    const onPointerDown = (event: PointerEvent) => {
+      if ((event.target as Element).closest('.popover')) return
+      selection?.clear()
+      setSelection(null)
+      setClicked(null)
+    }
+    document.addEventListener('pointerdown', onPointerDown)
+    return () => document.removeEventListener('pointerdown', onPointerDown)
+  }, [popoverOpen, selection])
 
   useEffect(() => {
     function onKey(event: KeyboardEvent) {

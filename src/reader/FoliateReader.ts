@@ -227,6 +227,21 @@ export class FoliateReader {
       this.#handlers.onSelection(null)
       this.#handlers.onPageClick?.()
     })
+    // Read-aloud engines (e.g. Edge) move the selection along as they speak. When it
+    // leaves the visible page, turn the page so the spoken text stays in view.
+    let pressing = false
+    doc.addEventListener('pointerdown', () => (pressing = true))
+    doc.addEventListener('pointerup', () => (pressing = false))
+    doc.addEventListener('selectionchange', () => {
+      if (pressing) return
+      const selection = doc.getSelection()
+      if (!selection || selection.rangeCount === 0) return
+      const range = selection.getRangeAt(0)
+      const rect = range.getBoundingClientRect()
+      const width = doc.defaultView?.innerWidth ?? 0
+      if ((rect.width === 0 && rect.height === 0) || (rect.left >= 0 && rect.left < width)) return
+      void this.#view.renderer.scrollToAnchor(range)
+    })
     const check = () => this.#reportSelection(doc, index)
     doc.addEventListener('mouseup', check)
     doc.addEventListener('keyup', (event) => {
