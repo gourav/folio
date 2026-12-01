@@ -46,6 +46,7 @@ export interface FoliateRenderer extends HTMLElement {
   next(): Promise<void>
   prev(): Promise<void>
   getContents(): SectionContents[]
+  scrollToAnchor(anchor: Range | Element, select?: boolean): Promise<void>
 }
 
 export interface DrawAnnotationDetail {
