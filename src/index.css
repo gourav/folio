@@ -198,3 +198,15 @@ input {
 .brand--compact .brand__name {
   font-size: 1.3rem;
 }
+
+/* Sits within the reader footer's bottom padding, and never intercepts clicks. */
+.version-badge {
+  position: fixed;
+  right: 8px;
+  bottom: 2px;
+  z-index: 13; /* above the full screen reader bars */
+  color: #808080; /* mid grey: legible on every app and reader theme */
+  font-size: 0.65rem;
+  line-height: 1;
+  pointer-events: none;
+}
