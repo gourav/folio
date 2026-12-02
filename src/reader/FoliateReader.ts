@@ -7,12 +7,13 @@ import {
   type View,
 } from '../vendor/foliate-js/view.js'
 import { Overlayer } from '../vendor/foliate-js/overlayer.js'
-import type { Settings, Typography } from '../db/types'
+import type { ReadingFlow, Settings, Typography } from '../db/types'
 import { fontFaceCss } from './fonts'
 import { cleanText } from './highlights'
 import { textLayout } from './layout'
 import { normalizeToText } from './range'
 import { installSanitizer } from './sanitize'
+import { atChapterBottom, scrollDistance } from './scroll'
 import { buildReaderCss, THEMES } from './themes'
 import { WheelGate } from './wheel'
 
@@ -20,7 +21,7 @@ export type ReaderSettings = Pick<
   Settings,
   'themeId' | 'fontId' | 'sizeStep' | 'columns' | 'textWidth'
 > &
-  Typography
+  Typography & { flow: ReadingFlow }
 
 export interface ReaderLocation {
   /** Whole-book progress, 0..1. */
@@ -115,7 +116,6 @@ export class FoliateReader {
     await view.open(book)
     if (this.#destroyed) return
     const renderer = view.renderer
-    renderer.setAttribute('flow', 'paginated')
     renderer.setAttribute('gap', '6%')
     renderer.setAttribute('max-block-size', '1600px')
     this.applySettings(settings)
@@ -127,7 +127,12 @@ export class FoliateReader {
   applySettings(settings: ReaderSettings) {
     this.#settings = settings
     const view = this.#view
-    view.renderer.setAttribute('max-column-count', String(settings.columns))
+    const columns = this.#scrolled ? 1 : settings.columns
+    view.renderer.setAttribute('max-column-count', String(columns))
+    // Before the layout: changing the flow re-renders the section in place.
+    if (view.renderer.getAttribute('flow') !== settings.flow) {
+      view.renderer.setAttribute('flow', settings.flow)
+    }
     this.#applyLayout()
     view.renderer.setStyles(fontFaceCss() + buildReaderCss(settings))
     // Highlight opacity is per theme; foliate reads it from this custom property.
@@ -144,9 +149,11 @@ export class FoliateReader {
     const { width, maxInlineSize } = textLayout(
       this.#host.clientWidth,
       this.#settings.textWidth,
-      this.#settings.columns,
+      this.#scrolled ? 1 : this.#settings.columns,
     )
-    this.#view.style.width = `${width}px`
+    // Scrolling keeps the view full width so the scrollbar sits at the screen edge;
+    // `max-inline-size` alone limits the text.
+    this.#view.style.width = this.#scrolled ? '100%' : `${width}px`
     this.#view.style.marginInline = 'auto'
     renderer.setAttribute('max-inline-size', `${maxInlineSize}px`)
   }
@@ -180,17 +187,36 @@ export class FoliateReader {
     return this.#view.goTo(cfi)
   }
 
+  /** The next page, or the next chapter when scrolling. */
   next() {
-    return this.#view.next()
+    return this.#scrolled ? this.#view.renderer.nextSection() : this.#view.next()
   }
 
+  /** The previous page, or the previous chapter when scrolling. */
   prev() {
-    return this.#view.prev()
+    return this.#scrolled ? this.#view.renderer.prevSection() : this.#view.prev()
+  }
+
+  get #scrolled() {
+    return this.#settings?.flow === 'scrolled'
+  }
+
+  /** Scrolls within the chapter; never crosses into another one. */
+  #scrollLine(direction: 1 | -1) {
+    const renderer = this.#view.renderer
+    const distance = scrollDistance(renderer, direction)
+    if (!distance) return
+    void (direction === 1 ? renderer.next(distance) : renderer.prev(distance))
   }
 
   /** The currently displayed section document (used by tests and debugging). */
   currentDocument(): Document | undefined {
     return this.#view.renderer.getContents()[0]?.doc
+  }
+
+  /** How far the current chapter is scrolled, in px (used by tests). */
+  get scrollOffset(): number {
+    return this.#view.renderer.start
   }
 
   goToFraction(fraction: number) {
@@ -238,8 +264,8 @@ export class FoliateReader {
       if (!selection || selection.rangeCount === 0) return
       const range = selection.getRangeAt(0)
       const rect = range.getBoundingClientRect()
-      const width = doc.defaultView?.innerWidth ?? 0
-      if ((rect.width === 0 && rect.height === 0) || (rect.left >= 0 && rect.left < width)) return
+      if (rect.width === 0 && rect.height === 0) return
+      if (this.#isOnScreen(doc, rect)) return
       void this.#view.renderer.scrollToAnchor(range)
     })
     const check = () => this.#reportSelection(doc, index)
@@ -247,6 +273,15 @@ export class FoliateReader {
     doc.addEventListener('keyup', (event) => {
       if (event.shiftKey) check()
     })
+  }
+
+  /** Whether a rect inside the section document is currently visible. */
+  #isOnScreen(doc: Document, rect: DOMRect) {
+    if (!this.#scrolled) return rect.left >= 0 && rect.left < (doc.defaultView?.innerWidth ?? 0)
+    // The section iframe is as tall as the chapter, so compare in page coordinates.
+    const top = rect.top + (doc.defaultView?.frameElement?.getBoundingClientRect().top ?? 0)
+    const host = this.#host.getBoundingClientRect()
+    return top >= host.top && top < host.bottom
   }
 
   #reportSelection(doc: Document, index: number) {
@@ -269,9 +304,10 @@ export class FoliateReader {
     })
   }
 
-  /** Wheel down turns to the next page, wheel up to the previous one. */
+  /** Wheel down turns to the next page, wheel up to the previous one. Scrolling is native. */
   #onWheel = (event: WheelEvent) => {
     if (event.ctrlKey) return // pinch-zoom gesture
+    if (this.#scrolled) return
     const action = this.#wheel.decide(event.deltaX, event.deltaY, performance.now())
     if (Math.abs(event.deltaY) >= Math.abs(event.deltaX)) event.preventDefault()
     if (action === 'next') void this.next()
@@ -289,12 +325,28 @@ export class FoliateReader {
     } else if (event.key === 'ArrowLeft') {
       event.preventDefault()
       void this.prev()
+    } else if (this.#scrolled && (event.key === 'ArrowDown' || event.key === 'ArrowUp')) {
+      // Panels outside the book keep their own arrow-key scrolling.
+      const inBook = target?.ownerDocument !== document || target === document.body
+      if (!inBook && !this.#host.parentElement?.contains(target)) return
+      event.preventDefault()
+      this.#scrollLine(event.key === 'ArrowDown' ? 1 : -1)
     }
+  }
+
+  /** foliate's `atEnd` counts pages, so a scrolled chapter needs its own check. */
+  #isAtEnd(index: number) {
+    const renderer = this.#view.renderer
+    if (!this.#scrolled) return renderer.atEnd
+    const later = this.#view.book.sections.slice(index + 1)
+    return later.every((section) => section.linear === 'no') && atChapterBottom(renderer)
   }
 
   #emitLocation(detail: RelocateDetail) {
     const { location, fraction, cfi, tocItem } = detail
-    const atEnd = this.#view.renderer.atEnd
+    // A scrolled section that has no height yet reports NaN; never save that.
+    if (!Number.isFinite(fraction)) return
+    const atEnd = this.#isAtEnd(detail.section.current)
     this.#handlers.onRelocate({
       // The end of the book is exactly 1, regardless of rounding.
       fraction: atEnd ? 1 : fraction,

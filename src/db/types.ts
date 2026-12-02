@@ -6,6 +6,9 @@ export interface Typography {
   paragraphSpacing: number
 }
 
+/** Turn pages sideways, or scroll each chapter vertically. */
+export type ReadingFlow = 'paginated' | 'scrolled'
+
 export interface Book {
   /** SHA-256 hex of the epub file; identical uploads share an id. */
   id: string
@@ -23,6 +26,8 @@ export interface Book {
   finishedAt?: number
   /** Per-book overrides; unset fields use DEFAULT_TYPOGRAPHY. */
   typography?: Partial<Typography>
+  /** Unset means paginated. */
+  flow?: ReadingFlow
 }
 
 export interface Highlight {

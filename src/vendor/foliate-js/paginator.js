@@ -894,6 +894,8 @@ export class Paginator extends HTMLElement {
         if (element[scrollProp] === offset) {
             this.#scrollBounds = [offset, this.atStart ? 0 : size, this.atEnd ? 0 : size]
             this.#afterScroll(reason)
+            // Folio: no scroll event follows, so the next one is the reader's own.
+            this.#justAnchored = false
             return
         }
         // FIXME: vertical-rl only, not -lr

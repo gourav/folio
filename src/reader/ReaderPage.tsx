@@ -7,7 +7,7 @@ import {
   HighlightRepository,
   SettingsRepository,
 } from '../db/repositories'
-import type { Book, Highlight, Settings, Typography } from '../db/types'
+import type { Book, Highlight, ReadingFlow, Settings, Typography } from '../db/types'
 import {
   ChevronLeft,
   ChevronRight,
@@ -48,6 +48,7 @@ type Panel = 'settings' | 'highlights' | 'contents' | null
 interface Start {
   settings: Settings
   typography: Typography
+  flow: ReadingFlow
 }
 
 export function ReaderPage() {
@@ -58,6 +59,7 @@ export function ReaderPage() {
   const [book, setBook] = useState<Book | null | undefined>(undefined)
   const [settings, setSettings] = useState<Settings>()
   const [typography, setTypography] = useState<Typography>(DEFAULT_TYPOGRAPHY)
+  const [flow, setFlow] = useState<ReadingFlow>('paginated')
   /** What the reader opens with; later changes are applied live without reopening. */
   const [start, setStart] = useState<Start>()
   const [location, setLocation] = useState<ReaderLocation>()
@@ -76,7 +78,10 @@ export function ReaderPage() {
 
   const host = useRef<HTMLDivElement>(null)
   const reader = useRef<FoliateReader>(null)
-  const pendingSave = useRef<{ cfi: string; fraction: number }>(null)
+  const pendingSave = useRef<{ cfi: string; fraction: number; page: number }>(null)
+  const flowRef = useRef<ReadingFlow>('paginated')
+  /** Location last counted as reading, so small scrolls are not each a page turn. */
+  const countedPage = useRef<number>(undefined)
   const saveTimer = useRef<ReturnType<typeof setTimeout>>(undefined)
   const immersiveRef = useRef(false)
   const peekTimer = useRef<ReturnType<typeof setTimeout>>(undefined)
@@ -94,7 +99,10 @@ export function ReaderPage() {
       setBook(found ?? null)
       setSettings(stored)
       setTypography(own)
-      setStart({ settings: stored, typography: own })
+      const ownFlow = found?.flow ?? 'paginated'
+      setFlow(ownFlow)
+      flowRef.current = ownFlow
+      setStart({ settings: stored, typography: own, flow: ownFlow })
     })
     return () => {
       cancelled = true
@@ -105,7 +113,10 @@ export function ReaderPage() {
     clearTimeout(saveTimer.current)
     const pending = pendingSave.current
     pendingSave.current = null
-    if (pending) void books.saveProgress(bookId, pending.cfi, pending.fraction)
+    if (!pending) return
+    const countTurn = flowRef.current === 'paginated' || pending.page !== countedPage.current
+    countedPage.current = pending.page
+    void books.saveProgress(bookId, pending.cfi, pending.fraction, Date.now(), countTurn)
   }, [bookId])
 
   /** Brings the top or bottom bar back while the pointer is near that edge. */
@@ -124,7 +135,8 @@ export function ReaderPage() {
     const instance = new FoliateReader(target, {
       onRelocate: (next) => {
         setLocation(next)
-        pendingSave.current = { cfi: next.cfi, fraction: next.fraction }
+        countedPage.current ??= next.page
+        pendingSave.current = { cfi: next.cfi, fraction: next.fraction, page: next.page }
         clearTimeout(saveTimer.current)
         saveTimer.current = setTimeout(flushSave, SAVE_DELAY_MS)
       },
@@ -144,7 +156,11 @@ export function ReaderPage() {
     if (import.meta.env.DEV) (window as unknown as { __folio?: FoliateReader }).__folio = instance
     void books.markOpened(book.id)
     instance
-      .open(book.file, jumpCfi ?? book.lastCfi, { ...start.settings, ...start.typography })
+      .open(book.file, jumpCfi ?? book.lastCfi, {
+        ...start.settings,
+        ...start.typography,
+        flow: flowRef.current,
+      })
       .then(() => {
         setToc(instance.toc)
         setReady(true)
@@ -252,21 +268,32 @@ export function ReaderPage() {
   function changeSettings(changes: Partial<Omit<Settings, 'id'>>) {
     const next = { ...(settings ?? DEFAULT_SETTINGS), ...changes }
     setSettings(next)
-    reader.current?.applySettings({ ...next, ...typography })
+    reader.current?.applySettings({ ...next, ...typography, flow })
     void settingsRepo.update(changes)
   }
 
   function changeTypography(changes: Partial<Typography>) {
     const next = { ...typography, ...changes }
     setTypography(next)
-    reader.current?.applySettings({ ...(settings ?? DEFAULT_SETTINGS), ...next })
+    reader.current?.applySettings({ ...(settings ?? DEFAULT_SETTINGS), ...next, flow })
     void books.saveTypography(bookId, next)
   }
 
   function resetTypography() {
     setTypography(DEFAULT_TYPOGRAPHY)
-    reader.current?.applySettings({ ...(settings ?? DEFAULT_SETTINGS), ...DEFAULT_TYPOGRAPHY })
+    reader.current?.applySettings({
+      ...(settings ?? DEFAULT_SETTINGS),
+      ...DEFAULT_TYPOGRAPHY,
+      flow,
+    })
     void books.saveTypography(bookId, undefined)
+  }
+
+  function changeFlow(next: ReadingFlow) {
+    setFlow(next)
+    flowRef.current = next
+    reader.current?.applySettings({ ...(settings ?? DEFAULT_SETTINGS), ...typography, flow: next })
+    void books.saveFlow(bookId, next)
   }
 
   async function createHighlight(chosen: TextSelection) {
@@ -328,6 +355,7 @@ export function ReaderPage() {
     '--reader-shadow': theme.shadow,
     '--reader-text-width': (settings ?? DEFAULT_SETTINGS).textWidth,
   } as CSSProperties
+  const step = flow === 'scrolled' ? 'chapter' : 'page'
   const sliderValue = Math.round((location?.fraction ?? book?.fraction ?? 0) * SLIDER_STEPS)
   const clickedHighlight = clicked ? highlights?.find((h) => h.cfi === clicked.cfi) : undefined
   // In full screen the bars slide away; the settings popover keeps the top bar up.
@@ -372,6 +400,8 @@ export function ReaderPage() {
             <ReaderSettings
               settings={settings}
               typography={typography}
+              flow={flow}
+              onFlowChange={changeFlow}
               onChange={changeSettings}
               onTypographyChange={changeTypography}
               onTypographyReset={resetTypography}
@@ -393,7 +423,7 @@ export function ReaderPage() {
         <button
           type="button"
           className="page-arrow page-arrow--prev"
-          aria-label="Previous page"
+          aria-label={`Previous ${step}`}
           onClick={() => void reader.current?.prev()}
         >
           <ChevronLeft />
@@ -402,7 +432,7 @@ export function ReaderPage() {
         <button
           type="button"
           className="page-arrow page-arrow--next"
-          aria-label="Next page"
+          aria-label={`Next ${step}`}
           onClick={() => void reader.current?.next()}
         >
           <ChevronRight />

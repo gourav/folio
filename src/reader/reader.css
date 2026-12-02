@@ -299,7 +299,12 @@
   cursor: pointer;
 }
 
-.segmented button:hover:not([aria-checked='true']) {
+.segmented button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.segmented button:hover:not([aria-checked='true'], :disabled) {
   background: var(--accent-soft);
 }
 

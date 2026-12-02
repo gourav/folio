@@ -560,6 +560,103 @@ test('the contents and highlights panels stay open while you read', async ({ pag
 })
 
 /** Computed styles of the first paragraph and body of the displayed section. */
+test.describe('scroll layout', () => {
+  test.beforeEach(async ({ page }) => {
+    await page.getByRole('button', { name: 'Reader settings' }).click()
+    await page.getByRole('radio', { name: 'Scroll' }).click()
+    await expect(page.getByRole('radio', { name: 'Two' })).toBeDisabled()
+    await page.keyboard.press('Escape')
+  })
+
+  test('up, down and the wheel scroll without leaving the chapter', async ({ page }) => {
+    const chapter = await heading(page)
+
+    await page.keyboard.press('ArrowDown')
+    await expect.poll(() => scrollTop(page)).toBeGreaterThan(0)
+    await page.waitForTimeout(250) // foliate ignores moves during a short lock
+    await page.keyboard.press('ArrowUp')
+    await expect.poll(() => scrollTop(page)).toBe(0)
+
+    await page.getByTestId('reader-host').hover()
+    await page.mouse.wheel(0, 300)
+    await expect.poll(() => scrollTop(page)).toBeGreaterThan(200)
+
+    for (let i = 0; i < 5; i++) await page.mouse.wheel(0, 100_000)
+    await page.waitForTimeout(600)
+    await page.keyboard.press('ArrowDown')
+    await page.waitForTimeout(400)
+    expect(await heading(page)).toBe(chapter)
+  })
+
+  test('left, right and the on-screen arrows move between chapters', async ({ page }) => {
+    const first = await heading(page)
+
+    await page.keyboard.press('ArrowRight')
+    await expect.poll(() => heading(page)).not.toBe(first)
+    await expect.poll(() => scrollTop(page)).toBe(0)
+
+    await page.keyboard.press('ArrowLeft')
+    await expect.poll(() => heading(page)).toBe(first)
+
+    await page.getByRole('button', { name: 'Next chapter' }).click()
+    await expect.poll(() => heading(page)).not.toBe(first)
+    await page.getByRole('button', { name: 'Previous chapter' }).click()
+    await expect.poll(() => heading(page)).toBe(first)
+  })
+
+  test('is remembered for this book only, with the scroll position', async ({ page }) => {
+    await page.getByTestId('reader-host').hover()
+    await page.mouse.wheel(0, 1500)
+    await expect(status(page)).not.toContainText('Page 1 of')
+    await page.waitForTimeout(800)
+    const before = await status(page).innerText()
+
+    await page.reload()
+    await expect(status(page)).toHaveText(before)
+    await expect(page.getByRole('button', { name: 'Next chapter' })).toBeVisible()
+
+    await page.getByRole('link', { name: 'Back to library' }).click()
+    await page.getByTestId('upload-input').setInputFiles('e2e/fixtures/sample.epub')
+    await page.getByRole('link', { name: 'Read Sample Book' }).click()
+    await expect(page.getByRole('button', { name: 'Next page' })).toBeVisible()
+  })
+
+  test('switching back to pages restores page turning', async ({ page }) => {
+    await page.getByRole('button', { name: 'Reader settings' }).click()
+    await page.getByRole('radio', { name: 'Pages' }).click()
+    await page.keyboard.press('Escape')
+    const first = await status(page).innerText()
+
+    await page.keyboard.press('ArrowRight')
+
+    await expect(status(page)).not.toHaveText(first)
+  })
+
+  test('finishes the book only at the bottom of the last chapter', async ({ page }) => {
+    for (let i = 0; i < 10; i++) {
+      await page.keyboard.press('ArrowRight')
+      await page.waitForTimeout(300)
+    }
+    await expect(status(page)).not.toContainText('100%')
+
+    await page.getByTestId('reader-host').hover()
+    await page.mouse.wheel(0, 100_000)
+
+    await expect(status(page)).toContainText('100%')
+  })
+
+  function heading(page: Page) {
+    return page.evaluate(() => {
+      const doc = (window as any).__folio.currentDocument() as Document | undefined
+      return doc?.querySelector('h1, h2, h3')?.textContent ?? ''
+    })
+  }
+
+  function scrollTop(page: Page) {
+    return page.evaluate(() => (window as any).__folio.scrollOffset as number)
+  }
+})
+
 async function sectionStyles(page: Page) {
   return page.evaluate(() => {
     const reader = (window as unknown as { __folio: { currentDocument(): Document | undefined } })

@@ -16,7 +16,7 @@ export interface FoliateBook {
     author?: Contributor | Contributor[]
   }
   rendition?: { layout?: string }
-  sections: unknown[]
+  sections: { linear?: string }[]
   /** Events fired by the resource loader ('load' and 'data'); EPUB only. */
   transformTarget?: EventTarget
   getCover?: () => Promise<Blob | null>
@@ -43,8 +43,14 @@ export interface FoliateRenderer extends HTMLElement {
   setStyles(css: string | string[]): void
   readonly atStart: boolean
   readonly atEnd: boolean
-  next(): Promise<void>
-  prev(): Promise<void>
+  prev(distance?: number): Promise<void>
+  next(distance?: number): Promise<void>
+  prevSection(): Promise<void> | undefined
+  nextSection(): Promise<void> | undefined
+  /** Visible span and total length of the current section, in px. */
+  readonly start: number
+  readonly end: number
+  readonly viewSize: number
   getContents(): SectionContents[]
   scrollToAnchor(anchor: Range | Element, select?: boolean): Promise<void>
 }

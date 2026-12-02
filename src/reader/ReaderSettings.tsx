@@ -1,4 +1,4 @@
-import type { FontId, Settings, ThemeId, Typography } from '../db/types'
+import type { FontId, ReadingFlow, Settings, ThemeId, Typography } from '../db/types'
 import { MAX_TEXT_WIDTH, MIN_TEXT_WIDTH, TEXT_WIDTH_STEP } from './layout'
 import { FONT_IDS, FONTS, SIZE_STEPS, THEME_IDS, THEMES, clampSizeStep } from './themes'
 import {
@@ -11,6 +11,8 @@ import {
 interface Props {
   settings: Settings
   typography: Typography
+  flow: ReadingFlow
+  onFlowChange: (flow: ReadingFlow) => void
   onChange: (changes: Partial<Omit<Settings, 'id'>>) => void
   onTypographyChange: (changes: Partial<Typography>) => void
   onTypographyReset: () => void
@@ -19,6 +21,8 @@ interface Props {
 export function ReaderSettings({
   settings,
   typography,
+  flow,
+  onFlowChange,
   onChange,
   onTypographyChange,
   onTypographyReset,
@@ -96,6 +100,7 @@ export function ReaderSettings({
               type="button"
               role="radio"
               aria-checked={settings.columns === n}
+              disabled={flow === 'scrolled'}
               onClick={() => onChange({ columns: n })}
             >
               {n === 1 ? 'One' : 'Two'}
@@ -128,6 +133,19 @@ export function ReaderSettings({
 
       <section className="settings__book">
         <h2>This book</h2>
+        <div className="segmented" role="radiogroup" aria-label="Layout">
+          {(['paginated', 'scrolled'] as const).map((id) => (
+            <button
+              key={id}
+              type="button"
+              role="radio"
+              aria-checked={flow === id}
+              onClick={() => onFlowChange(id)}
+            >
+              {id === 'paginated' ? 'Pages' : 'Scroll'}
+            </button>
+          ))}
+        </div>
         <StepRow
           label="Line height"
           value={typography.lineHeight}

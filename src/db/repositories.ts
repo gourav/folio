@@ -2,7 +2,7 @@ import Dexie from 'dexie'
 import { slugify, uniqueSlug } from '../lib/slug'
 import { db as defaultDb, type FolioDb } from './db'
 import { localDay } from '../lib/day'
-import type { Book, Highlight, ReadingDay, Settings, Typography } from './types'
+import type { Book, Highlight, ReadingDay, ReadingFlow, Settings, Typography } from './types'
 
 export const DEFAULT_SETTINGS: Settings = {
   id: 'app',
@@ -69,11 +69,12 @@ export class BookRepository {
     cfi: string,
     fraction: number,
     now = Date.now(),
+    countTurn = true,
   ): Promise<void> {
     await this.#db.transaction('rw', this.#db.books, this.#db.readingDays, async () => {
       const book = await this.#db.books.get(id)
       if (!book) return
-      if (book.lastCfi !== undefined && book.lastCfi !== cfi) {
+      if (countTurn && book.lastCfi !== undefined && book.lastCfi !== cfi) {
         // A real page turn (not just reopening the book) counts as reading that day.
         const day = localDay(now)
         const row = await this.#db.readingDays.get(day)
@@ -90,6 +91,10 @@ export class BookRepository {
   /** Saves this book's typography overrides; `undefined` resets to the defaults. */
   async saveTypography(id: string, typography: Partial<Typography> | undefined): Promise<void> {
     await this.#db.books.update(id, { typography })
+  }
+
+  async saveFlow(id: string, flow: ReadingFlow): Promise<void> {
+    await this.#db.books.update(id, { flow })
   }
 
   /** Deletes the book and all of its highlights. */
